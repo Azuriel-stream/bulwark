@@ -109,6 +109,8 @@ local function Handle(msg)
         Debug(rest)
     elseif cmd == "errors" then
         if rest == "clear" then NS:ClearErrors() else NS:PrintErrors() end
+    elseif cmd == "carrot" then   -- short form for pull macros: /bwk carrot off
+        NS.AuditCarrot.Command(rest)
     elseif cmd == "tests" then
         NS.FieldTests:Command(rest)
     else

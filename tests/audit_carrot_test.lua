@@ -145,4 +145,267 @@ return function(sim, t)
     n:Slash("/bwk")
     n:Advance(1)
     t.eq(shown(n), nil, "window closed: sample gone")
+
+    ------------------------------------------------------------------ automatic (audit.carrotAuto)
+    local a = t.fresh(setup)
+    local CR = a.env.Bulwark.AuditCarrot
+    a.env.BulwarkDB.audit.carrotAuto = true
+    a.env.BulwarkDB.fieldTests.on = true
+    CR:Changed(); a:Advance(1)
+    local function calls() return #a.equipCalls end
+    local function combatCalls()
+        local n2 = 0
+        for _, c in ipairs(a.equipCalls) do if c.combat then n2 = n2 + 1 end end
+        return n2
+    end
+    local function removeFromBags(id)
+        for _, contents in pairs(a.bags) do
+            for s = 1, contents.size or 0 do if contents[s] == id then contents[s] = nil end end
+        end
+        a:Fire("BAG_UPDATE_DELAYED")
+    end
+    t.eq(calls(), 0, "auto, on foot, Carrot in the bags: nothing equipped")
+
+    -- mount: on at once, no tile; the old trinket remembered as Bulwark's to put back
+    mount(a, true)
+    t.eq(slotID(a, 14), CARROT, "auto: mounting puts the Carrot on")
+    t.eq(shown(a), nil, "auto: no tile while it does")
+    t.eq(a.env.BulwarkCharDB.carrotPrev.itemID, WATCH, "auto: replaced trinket remembered")
+    t.eq(a.env.BulwarkCharDB.carrotPrev.auto, true, "auto: and marked as Bulwark's to put back")
+
+    -- quick hop off and on: no swap
+    local before = calls()
+    mount(a, false)
+    a:Advance(1)
+    t.eq(slotID(a, 14), CARROT, "auto: 2 s on foot, still the Carrot (default wait 3 s)")
+    mount(a, true)
+    a:Advance(5)
+    t.eq(calls(), before, "auto: a quick hop off and back on swaps nothing")
+
+    -- on foot past the wait: the old trinket back, no tile
+    mount(a, false)
+    a:Advance(3)
+    t.eq(slotID(a, 14), WATCH, "auto: old trinket back after the wait")
+    a:Advance(5)
+    t.eq(shown(a), nil, "auto: no tile afterwards")
+    t.eq(a.env.BulwarkCharDB.carrotPrev.auto, nil, "auto: nothing left to put back")
+
+    -- a cast in progress (gathering) is waited out
+    mount(a, true)
+    t.eq(slotID(a, 14), CARROT, "auto: on again")
+    a.casting = "Herb Gathering"
+    mount(a, false)
+    a:Advance(5)
+    t.eq(slotID(a, 14), CARROT, "auto: no swap during a cast")
+    t.eq(CR.State(), nil, "auto: state while casting")
+    a.casting = nil
+    a:Fire("UNIT_SPELLCAST_STOP", "player"); a:Advance(1)
+    t.eq(slotID(a, 14), WATCH, "auto: swap right after the cast ends")
+    a:Advance(2)
+
+    -- remounting is a 3 s cast: started within the wait, nothing swaps, even if the mount shows up a moment after
+    -- the cast ends
+    mount(a, true)
+    t.eq(slotID(a, 14), CARROT, "auto: on for the remount test")
+    local beforeRemount = calls()
+    mount(a, false)                                   -- t = 1
+    a.casting = "Summon Warhorse"; a:Advance(3)       -- t = 4: past the wait, still casting
+    a.casting = nil
+    a:Fire("UNIT_SPELLCAST_STOP", "player"); a:Advance(0.3)
+    a.mounted = true
+    a:Fire("PLAYER_MOUNT_DISPLAY_CHANGED"); a:Advance(3)
+    t.eq(slotID(a, 14), CARROT, "auto: remount started within the wait: Carrot kept")
+    t.eq(calls(), beforeRemount, "auto: and no swap at all")
+    mount(a, false); a:Advance(5)
+    t.eq(slotID(a, 14), WATCH, "auto: back after a normal wait")
+    a:Advance(2)
+
+    -- Charge from the mount: dismount and combat together -> waits for the end of combat, then at once
+    mount(a, true)
+    a.mounted = false
+    a:EnterCombat()
+    a:Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    a:Advance(10)
+    t.eq(slotID(a, 14), CARROT, "auto: in combat the Carrot stays")
+    t.eq(combatCalls(), 0, "auto: never an equip attempt in combat")
+    t.eq(shown(a), nil, "auto: no tile in combat")
+    a:LeaveCombat(); a:Advance(1)
+    t.eq(slotID(a, 14), WATCH, "auto: old trinket back right after combat")
+    a:Advance(2)
+
+    -- attacked while riding, combat ends still mounted: keep it
+    mount(a, true)
+    a:EnterCombat(); a:Advance(5)
+    a:LeaveCombat(); a:Advance(5)
+    t.eq(slotID(a, 14), CARROT, "auto: rode out of the fight: Carrot kept")
+
+    -- taken off by hand while mounted: left off for this ride (never fight the player)
+    a.equipItem(WATCH, 14); a:Advance(1)
+    t.eq(slotID(a, 14), WATCH, "auto: taken off by hand")
+    a:Advance(5)
+    t.eq(slotID(a, 14), WATCH, "auto: not put straight back on")
+    t.eq(shown(a), "puton", "auto: the green tile is still there to click")
+    mount(a, false); a:Advance(5)
+    t.eq(shown(a), nil, "auto: nothing on foot afterwards")
+
+    -- /bwk carrot off (pull macro) while mounted: old trinket now, not re-equipped while still mounted
+    mount(a, true)
+    t.eq(slotID(a, 14), CARROT, "auto: next ride puts it on again")
+    a:Slash("/bwk carrot off")
+    t.eq(slotID(a, 14), WATCH, "macro: old trinket back at once")
+    a:Advance(5)
+    t.ok(not printed(a, "Couldn't put Carrot on a Stick"), "macro right after mounting: the put-on's check doesn't misfire")
+    t.eq(slotID(a, 14), WATCH, "macro: not put back on while still mounted")
+    local quiet = #a.output
+    a:Slash("/bwk carrot off")
+    t.eq(#a.output, quiet, "macro: quiet when the Carrot isn't on")
+    mount(a, false); a:Advance(5)
+
+    -- spamming the pull macro (in-game 2026-12-05: a second request while the first was on its way undid it):
+    -- one swap at a time
+    a:Advance(2)
+    mount(a, true)
+    a:Advance(2)
+    t.eq(slotID(a, 14), CARROT, "spam: Carrot on")
+    local realEquip = a.equipItem
+    local inFlight = {}
+    a.equipItem = function(item, slot)        -- the server hasn't answered yet
+        table.insert(a.equipCalls, { item = item, slot = slot })
+        inFlight[#inFlight + 1] = { item, slot }
+    end
+    local n0 = calls()
+    a:Slash("/bwk carrot off"); a:Advance(0.2)
+    a:Slash("/bwk carrot off"); a:Advance(0.2)
+    a:Slash("/bwk carrot off")
+    t.eq(calls() - n0, 1, "spam: one swap request, the other presses ignored while it's on its way")
+    a.equipItem = realEquip
+    for _, q in ipairs(inFlight) do realEquip(q[1], q[2]) end
+    a:Advance(2)
+    t.eq(slotID(a, 14), WATCH, "spam: the old trinket on")
+
+    -- a locked slot (a swap on its way from elsewhere): no request until it's free
+    mount(a, false); a:Advance(5)
+    mount(a, true); a:Advance(2)
+    t.eq(slotID(a, 14), CARROT, "lock: Carrot on")
+    a.lockedSlots[14] = true
+    local n1 = calls()
+    a:Slash("/bwk carrot off")
+    t.eq(calls(), n1, "lock: no request while the slot is locked")
+    a.lockedSlots[14] = nil
+    a:Slash("/bwk carrot off")
+    t.eq(slotID(a, 14), WATCH, "lock: swaps once it's free")
+    mount(a, false); a:Advance(5)
+
+    -- the wait setting: 0 = at once
+    a.env.BulwarkDB.audit.carrotWait = 0
+    mount(a, true)
+    mount(a, false)
+    t.eq(slotID(a, 14), WATCH, "auto: wait 0 swaps back right away")
+    a.env.BulwarkDB.audit.carrotWait = 3
+
+    -- remounting while that swap is still being checked: the put-on follows the check (not lost)
+    mount(a, true)
+    t.eq(slotID(a, 14), WATCH, "auto: remount during a swap's check: waits for it")
+    a:Advance(2)
+    t.eq(slotID(a, 14), CARROT, "auto: then on")
+    mount(a, false); a:Advance(5)
+    t.eq(slotID(a, 14), WATCH, "auto: and back again")
+    a:Advance(2)
+
+    -- the loot window (mining right after dismounting, in-game 2026-12-05) is waited out like a cast
+    mount(a, true)
+    a:Advance(2)
+    mount(a, false)
+    a:Fire("LOOT_OPENED", false, false); a:Advance(5)
+    t.eq(slotID(a, 14), CARROT, "auto: no swap while the loot window is open")
+    t.eq(select(2, CR.State()), "looting", "auto: status says why")
+    a:Fire("LOOT_CLOSED"); a:Advance(1)
+    t.eq(slotID(a, 14), WATCH, "auto: swap right after looting")
+    a:Advance(2)
+
+    -- a swap back the game refuses: retried quietly 2 s later, up to 3 tries; then the game's reason is printed and
+    -- the tile takes over
+    mount(a, true)
+    a:Advance(2)
+    local equip = a.equipItem
+    local tries0 = calls()
+    local function refuse(item, slot)
+        table.insert(a.equipCalls, { item = item, slot = slot })
+        a:Fire("UI_ERROR_MESSAGE", 50, "Another action is in progress")
+    end
+    a.equipItem = refuse
+    mount(a, false)
+    a:Advance(5)
+    t.eq(calls() - tries0, 1, "refused: first try")
+    t.ok(not printed(a, "Couldn't put Nifty"), "refused once: nothing printed yet (retrying)")
+    a:Advance(10)
+    t.eq(calls() - tries0, 3, "refused: three tries in all")
+    t.ok(printed(a, "Couldn't put Nifty Stopwatch into trinket slot 14 (the game said: Another action is in progress)"),
+        "auto: then the failure is printed with the game's reason")
+    t.eq(shown(a), "swap", "auto: then the swap tile")
+    local n3 = calls()
+    a:Advance(10)
+    t.eq(calls(), n3, "auto: no retry loop")
+    a.equipItem = equip
+    a:Slash("/bwk carrot off")
+    t.eq(slotID(a, 14), WATCH, "macro also works on foot")
+    a:Advance(2)
+
+    -- refused once (a cast just starting), fine on the retry: back, nothing printed
+    mount(a, true)
+    a:Advance(2)
+    local refusedOnce = false
+    a.equipItem = function(item, slot)
+        if refusedOnce then return equip(item, slot) end
+        refusedOnce = true
+        refuse(item, slot)
+    end
+    local outBefore = #a.output
+    mount(a, false)
+    a:Advance(8)
+    t.eq(slotID(a, 14), WATCH, "refused once: back on the retry")
+    local quietRetry = true
+    for i = outBefore + 1, #a.output do
+        if tostring(a.output[i]):find("Couldn't put", 1, true) then quietRetry = false end
+    end
+    t.ok(quietRetry, "refused once: no failure message")
+    a.equipItem = equip
+    a:Advance(2)
+
+    -- the old trinket is gone from the bags: the tile, no automatic swap
+    mount(a, true)
+    t.eq(slotID(a, 14), CARROT, "auto: on for the next ride")
+    removeFromBags(WATCH)
+    mount(a, false)
+    a:Advance(3)
+    t.eq(slotID(a, 14), CARROT, "auto: old trinket not in the bags: no swap")
+    a:Advance(2)
+    t.eq(shown(a), "swap", "auto: the tile lists what there is")
+    a:Slash("/bwk carrot off")
+    t.ok(printed(a, "isn't in your bags"), "macro: says the old trinket is missing")
+
+    -- the status line mentions automatic
+    a:Slash("/bwk audit carrot")
+    t.ok(printed(a, "Automatic swaps on"), "status mentions automatic")
+
+    -- a Carrot Bulwark didn't put on (tile click with automatic off) is yours: no automatic swap back
+    local b = t.fresh(setup)
+    mount(b, true)
+    local _, btile = frames(b)
+    btile:Click(); b:Advance(2)
+    t.eq(slotID(b, 14), CARROT, "tiles mode: put on by a click")
+    t.eq(b.env.BulwarkCharDB.carrotPrev.auto, nil, "tiles mode: not marked for an automatic swap back")
+    b.env.BulwarkDB.audit.carrotAuto = true
+    b.env.Bulwark.AuditCarrot:Changed()
+    mount(b, false); b:Advance(5)
+    t.eq(slotID(b, 14), CARROT, "auto turned on later: leaves a Carrot it didn't put on")
+    t.eq(shown(b), "swap", "auto turned on later: the swap tile instead")
+
+    -- automatic never kicks in with the feature off
+    local o = t.fresh(setup)
+    o.env.BulwarkDB.audit.carrotAuto = true
+    o.env.BulwarkDB.audit.carrot = false
+    o.env.Bulwark.AuditCarrot:Changed(); o:Advance(1)
+    mount(o, true)
+    t.eq(#o.equipCalls, 0, "feature off: no automatic swap")
 end

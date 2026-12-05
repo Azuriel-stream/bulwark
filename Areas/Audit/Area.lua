@@ -40,6 +40,8 @@ NS.DefaultConfig.audit = {
     manaHealerPick = "",        --   first name of the healer when the group has no role and no single healing class
     carrot = true,              -- Carrot on a Stick tile: put it on when mounted, swap it off on foot (Carrot.lua)
     carrotSlot = 14,            --   the trinket slot it goes into (13 or 14)
+    carrotAuto = false,         --   swap without a click: on when mounting, the old trinket back on foot
+    carrotWait = 3,             --   seconds on foot before the automatic swap back (0-10)
     watchSound = true,          -- in-combat sound when Battle Shout / Righteous Fury is about to fade
     watchWarnSeconds = 15,
     watchDurations = {},        -- [spellID] = real duration learned out of combat
@@ -207,9 +209,27 @@ NS:AddPage(area.key, {
             function(v) return string.format("%d%%", v) end,
             function(v) cfg().durabilityWarn = v; Rescan() end)
         page.durability:SetPoint("TOPLEFT", 12, -38 - #GEAR_CHECKS * 50 - 22)
+    end,
+    refresh = function(page)
+        for key, cb in pairs(page.checks) do cb:SetChecked(cfg()[key]) end
+        page.durability:SetValue(cfg().durabilityWarn or 25)
+    end,
+})
 
-        -- Carrot on a Stick (Carrot.lua)
-        local carrot = Card(parent, L["AUDIT_CARD_CARROT"], y - (40 + #GEAR_CHECKS * 50 + 70) - 10, 112)
+---------------------------------------------------------------------------------------------------------------
+-- Trinkets: situational trinket swaps, one card per trinket (user 2026-12-05: a generic page, so a future trinket
+-- with a similar effect gets its own card here). Moved off the Gear page, which ran past the bottom of the window
+-- [in-game screenshot]. Pages don't scroll: a full page needs a new one.
+---------------------------------------------------------------------------------------------------------------
+
+NS:AddPage(area.key, {
+    key = "trinkets",
+    title = L["PAGE_TRINKETS"],
+    build = function(page, parent)
+        local y = Header(parent, L["PAGE_TRINKETS"], L["AUDIT_TRINKETS_DESC"])
+
+        -- Carrot on a Stick (Carrot.lua): tiles, plus automatic swaps (on when mounting, back after carrotWait s)
+        local carrot = Card(parent, L["AUDIT_CARD_CARROT"], y, 240)
         page.carrot = Kit.Checkbox(carrot, L["AUDIT_OPT_CARROT"], nil, function(checked)
             cfg().carrot = checked
             page:refresh()
@@ -227,13 +247,26 @@ NS:AddPage(area.key, {
         end)
         page.carrotSlot:SetPoint("TOPLEFT", 440, -38)
         Note(carrot, L["AUDIT_OPT_CARROT_DESC"], 44, -66, 580)
+        page.carrotAuto = Kit.Checkbox(carrot, L["AUDIT_OPT_CARROT_AUTO"], nil, function(checked)
+            cfg().carrotAuto = checked
+            page:refresh()
+            NS.AuditCarrot:Changed()
+        end)
+        page.carrotAuto:SetPoint("TOPLEFT", 12, -120)
+        Note(carrot, L["AUDIT_OPT_CARROT_AUTO_DESC"], 44, -144, 580)
+        page.carrotWait = Kit.Slider(carrot, L["AUDIT_OPT_CARROT_WAIT"], 0, 10, 1,
+            function(v) return string.format(L["SECONDS"], v) end,
+            function(v) cfg().carrotWait = v; NS.AuditCarrot:Changed() end)
+        page.carrotWait:SetPoint("TOPLEFT", 12, -204)
     end,
     refresh = function(page)
-        for key, cb in pairs(page.checks) do cb:SetChecked(cfg()[key]) end
-        page.durability:SetValue(cfg().durabilityWarn or 25)
         page.carrot:SetChecked(cfg().carrot)
         page.carrotSlot:SetActive(cfg().carrot)
         page.carrotSlot:Refresh()
+        page.carrotAuto:SetChecked(cfg().carrotAuto)
+        page.carrotAuto:SetActive(cfg().carrot)
+        page.carrotWait:SetValue(NS.AuditCarrot.Wait())
+        page.carrotWait:SetEnabled(cfg().carrot and cfg().carrotAuto and true or false)
     end,
 })
 
@@ -505,6 +538,7 @@ area.commandHelp = {
     "|cffffd160/bwk audit|r scan||dump||status||voice  " .. L["HELP_AUDIT_TOOLS"],
     "|cffffd160/bwk audit mana|r [self||healer||status]  " .. L["HELP_AUDIT_MANA"],
     "|cffffd160/bwk audit carrot|r  " .. L["HELP_AUDIT_CARROT"],
+    "|cffffd160/bwk carrot off|r  " .. L["HELP_CARROT_OFF"],
 }
 
 -- /bwk audit voice: the voice in use and the message each current request tile would send (printed, not sent).
@@ -560,7 +594,7 @@ function area.command(args)
             NS.AuditManaBreak.Announce((sub == "self" or sub == "healer") and sub or nil)
         end
     elseif cmd == "carrot" then
-        NS.AuditCarrot.Status()
+        NS.AuditCarrot.Command(args:match("^%S+%s*(.*)$"))
     elseif cmd == "status" then
         local tiles, types = PlanSummary()
         NS:Print("%s: %s", L["AREA_AUDIT"], NS:IsAreaRunning("audit") and L["STATUS_ON"] or L["STATUS_OFF"])
