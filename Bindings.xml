@@ -1,9 +1,13 @@
 <Bindings>
-	<!-- Forever: marking only works through secure buttons on a key press (kb/gotchas.md#setraidtarget). -->
-	<Binding name="CLICK BWK_PackButton:LeftButton" header="BULWARK" category="ADDONS"/>
-	<Binding name="CLICK BWK_SkullButton:LeftButton" category="ADDONS"/>
-	<Binding name="CLICK BWK_CycleButton:LeftButton" category="ADDONS"/>
-	<Binding name="CLICK BWK_ClearButton:LeftButton" category="ADDONS"/>
-	<Binding name="CLICK BWK_BriefButton:LeftButton" category="ADDONS"/>
-	<Binding name="CLICK BWK_ManaBreakButton:LeftButton" category="ADDONS"/>
+	<!-- Forever: marking only works through secure buttons on a key press (kb/gotchas.md#setraidtarget).
+	     category = Bulwark's own section on the Keybindings page, titled by _G[category] = BINDING_HEADER_BULWARK
+	     (Blizzard_SettingsDefinitions_Frame/Keybindings.lua GetBindingCategoryName), like OneForAll / RXP / LFG Forever.
+	     header = a spacer row between groups (strsub(action, 1, 6) == "HEADER"). Binding names are unchanged, so keys
+	     players already bound stay bound. -->
+	<Binding name="CLICK BWK_PackButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
+	<Binding name="CLICK BWK_SkullButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
+	<Binding name="CLICK BWK_CycleButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
+	<Binding name="CLICK BWK_ClearButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
+	<Binding name="CLICK BWK_BriefButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
+	<Binding name="CLICK BWK_ManaBreakButton:LeftButton" header="BULWARK_AUDIT" category="BINDING_HEADER_BULWARK"/>
 </Bindings>

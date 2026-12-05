@@ -352,6 +352,13 @@ L["HELP_AUDIT_TOOLS"] = "scan now, list your auras, show what's checked, preview
 -- Audit: mana break (ManaBreak.lua; 5-man groups)
 L["PAGE_MANA"] = "Mana break"
 L["MANA_BINDING"] = "Announce mana break"
+L["MANA_PROBE_HEAD"] = "Mana probe (instance: %s, %s). What Bulwark can read:"
+L["MANA_PROBE_COMBAT"] = "in combat"
+L["MANA_PROBE_OOC"] = "out of combat"
+L["MANA_PROBE_SECRET"] = "SECRET (Bulwark can't read the number)"
+L["MANA_PROBE_PLAIN"] = "readable: %d / %d (%d%%)"
+L["MANA_PROBE_GAME"] = "the game says secret: %s"
+L["MANA_PROBE_WHY"] = "Secret mana can still be shown: Bulwark hands it to the game, which draws the % and the fade on the prompt. Lua never sees the number, so it can't decide anything from it (like when to show a clickable tile)."
 L["EDITMODE_MANA"] = "Bulwark Mana break"
 L["MANA_TITLE"] = "Mana break"
 L["MANA_SELF_PREVIEW"] = "Shows here between pulls when your mana is low."

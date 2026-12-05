@@ -37,6 +37,24 @@ return function(sim, t)
     t.eq(prompt:IsMouseEnabled(), false, "prompt never takes the mouse")
     t.eq(w.env.Bulwark.AuditManaBreak.healerHow, "role", "healer found by group role")
 
+    -- /bwk audit mana probe: what an addon can read (the healer's mana is secret, yet the prompt shows the %)
+    local probe = w.env.Bulwark.AuditManaBreak.Probe(true)
+    t.eq(probe.units.party1.power, "secret", "probe: the healer's UnitPower is secret")
+    t.eq(probe.units.party1.max, "secret", "probe: and UnitPowerMax")
+    t.eq(probe.units.party1.gameSaysSecret, true, "probe: C_Secrets.ShouldUnitPowerBeSecret agrees")
+    t.eq(probe.units.player.gameSaysSecret, false, "probe: your own is plain")
+    t.eq(probe.instance, "none", "probe: notes the instance")
+    local before = #w.output
+    w:Slash("/bwk audit mana probe")
+    local lumenLine, why = false, false
+    for i = before + 1, #w.output do
+        local line = tostring(w.output[i])
+        if line:find("Lumen", 1, true) and line:find("SECRET", 1, true) then lumenLine = true end
+        if line:find("draws the %", 1, true) then why = true end
+    end
+    t.ok(lumenLine, "probe command: Lumen's line says SECRET")
+    t.ok(why, "probe command: explains how a secret is still shown")
+
     -- Healer back to 85 %: invisible (alpha 0), still no Lua comparison of the secret
     w.units.party1.mana = { 85, 100 }
     w:Fire("UNIT_POWER_UPDATE", "party1", "MANA")
@@ -71,6 +89,14 @@ return function(sim, t)
     t.eq(#w.chat, 1, "key: one message")
     t.eq(w.chat[1].channel, "PARTY", "key: party channel")
     t.ok(w.chat[1].msg:find("Lumen", 1, true), "key: names the healer: " .. tostring(w.chat[1].msg))
+    local V0 = w.env.Bulwark.AuditVoices
+    local function inPool(voiceKey, field, msg)
+        for _, line in ipairs(V0.DATA[voiceKey][field] or {}) do
+            if V0.Fill(line, { name = "Lumen" }) == msg then return true end
+        end
+        return false
+    end
+    t.ok(inPool("NEUTRAL", "manaHealer", w.chat[1].msg), "not drinking: a line calling the break")
     w:Advance(1)
     w.env.BWK_ManaBreakButton:Click()
     t.eq(#w.chat, 1, "key again within 10 s: throttled")
@@ -80,6 +106,14 @@ return function(sim, t)
     t.eq(#w.chat, 1, "chat restricted: nothing sent")
     t.eq(#w.violations, 0, "chat restricted: no blocked action")
     w.chatRestricted = false
+    -- the healer already drinking: a line telling the group to wait, not one asking them to drink
+    w.units.party1.auras = { H.Aura(1137, "Drink") }
+    w:Fire("UNIT_AURA", "party1", { isFullUpdate = true }); w:Advance(11)
+    w.env.BWK_ManaBreakButton:Click()
+    t.eq(#w.chat, 2, "drinking: one message")
+    t.ok(inPool("NEUTRAL", "manaHealerDrinking", w.chat[2].msg), "drinking: a waiting line: " .. tostring(w.chat[2].msg))
+    w.units.party1.auras = {}
+    w:Fire("UNIT_AURA", "party1", { isFullUpdate = true }); w:Advance(11)
 
     -- Combat: hidden at once; back after
     w:EnterCombat()
@@ -106,7 +140,7 @@ return function(sim, t)
     settle(w)
     t.ok(not frame:IsShown(), "raid: hidden")
     w.env.BWK_ManaBreakButton:Click()
-    t.eq(#w.chat, 1, "raid: key sends nothing")
+    t.eq(#w.chat, 2, "raid: key sends nothing")
     w.group = "party"
     settle(w)
     w.env.BulwarkDB.audit.manaHealer = false
@@ -197,6 +231,16 @@ return function(sim, t)
         for _, line in ipairs(voice.manaHealer) do
             t.ok(line:find("{name}", 1, true), key .. ": healer line names the healer: " .. line)
             t.ok(#line:gsub("{name}", "Thalindrastra") <= 255, key .. ": fits a chat line")
+            -- calling the break: never says they're already drinking
+            local l = line:lower()
+            t.ok(not (l:find("drinking", 1, true) or l:find("drinkin'", 1, true) or l:find(" drinks", 1, true)
+                or l:find("havin' a drink", 1, true) or l:find("refueling", 1, true)),
+                key .. ": call line doesn't say they're drinking: " .. line)
+        end
+        t.ok(voice.manaHealerDrinking and #voice.manaHealerDrinking >= 1, key .. ": manaHealerDrinking lines")
+        for _, line in ipairs(voice.manaHealerDrinking) do
+            t.ok(line:find("{name}", 1, true), key .. ": drinking line names the healer: " .. line)
+            t.ok(#line:gsub("{name}", "Thalindrastra") <= 255, key .. ": drinking line fits a chat line")
         end
         for _, line in ipairs(voice.manaSelf) do
             t.ok(not line:find("{", 1, true), key .. ": self line has no placeholder: " .. line)

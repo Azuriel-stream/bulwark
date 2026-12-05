@@ -319,7 +319,6 @@ function MB:Refresh()
             prompt:SetAlpha(1)
             prompt.label:SetText(string.format(L["MANA_HEALER_DRINKING"], name or "?"))
             shownPrompt = true
-            NS.FieldTests:Saw("mana-healer-prompt", { name = name })
         else
             local alpha, hpct = HealerReadings(unit)
             if Got(alpha) then
@@ -359,10 +358,13 @@ function MB.Announce(kind)
         NS:Print(L["MANA_NOT_PARTY"])
         return
     end
-    local healerName
+    local healerName, drinking
     if kind ~= "self" then
-        local _, name = MB.FindHealer()
+        local unit, name = MB.FindHealer()
         healerName = name
+        -- Not drinking yet = calling the break (ask them to drink); already drinking = the group waits (user
+        -- 2026-12-05: "X is drinking" before they sit down confuses everyone). The drink aura is plain out of combat.
+        drinking = unit ~= nil and MB.IsDrinking(unit)
         if not healerName then
             if kind == "healer" or not MB.SelfPercent() then
                 NS:Print(L["MANA_NO_HEALER"])
@@ -383,8 +385,7 @@ function MB.Announce(kind)
         return
     end
     lastSent = now
-    C_ChatInfo.SendChatMessage(Voices.ManaBreak(kind, healerName), "PARTY")
-    NS.FieldTests:Saw("mana-announce", { kind = kind, healer = healerName, raceVoice = NS.db.audit.raceVoice })
+    C_ChatInfo.SendChatMessage(Voices.ManaBreak(kind, healerName, drinking), "PARTY")
 end
 
 -- Key binding target: works whether or not anything is shown.
@@ -415,6 +416,60 @@ function MB.Status()
         NS:Print(L["MANA_STATUS_NO_HEALER"])
     end
     NS:Print(KeyHint())
+end
+
+-- /bwk audit mana probe (user 2026-12-05: "the prompt shows the healer's %, so is their mana really secret?"): what
+-- an addon gets for each member's mana right now, and what the game says (C_Secrets.ShouldUnitPowerBeSecret). The
+-- prompt's % and fade are drawn by the game from the secret (SetFormattedText / SetAlpha), so they show even when
+-- Lua can't read the number. quiet = only return the data (field test mana-secret-probe).
+local function Reading(fn, unit)
+    local ok, v = pcall(fn, unit, MANA)
+    if not ok then return "error: " .. string.sub(tostring(v), 1, 80) end
+    if Utils.IsSecret(v) then return "secret" end
+    if type(v) == "number" then return v end
+    return tostring(v)
+end
+
+function MB.Probe(quiet)
+    local okI, inInstance, kind = pcall(IsInInstance)
+    local data = { instance = (okI and inInstance == true and kind) or "none", combat = InCombatLockdown(), units = {} }
+    local units = { "player" }
+    for i = 1, 4 do
+        local ok, exists = pcall(UnitExists, "party" .. i)
+        if ok and exists == true then units[#units + 1] = "party" .. i end
+    end
+    local anySecret = false
+    for _, u in ipairs(units) do
+        local okS, should = pcall(C_Secrets.ShouldUnitPowerBeSecret, u, MANA)
+        local gameSays = "error"   -- (no and/or idiom: false is a real answer)
+        if okS then
+            if Utils.IsSecret(should) then gameSays = "secret" else gameSays = should end
+        end
+        local r = {
+            name = Utils.GetSafeUnitName(u, u), role = Role(u), class = ClassOf(u), gameSaysSecret = gameSays,
+            power = Reading(UnitPower, u), max = Reading(UnitPowerMax, u), percent = Reading(UnitPowerPercent, u),
+        }
+        data.units[u] = r
+        if r.power == "secret" then anySecret = true end
+    end
+    if not quiet then
+        NS:Print(L["MANA_PROBE_HEAD"], data.instance, data.combat and L["MANA_PROBE_COMBAT"] or L["MANA_PROBE_OOC"])
+        for _, u in ipairs(units) do
+            local r = data.units[u]
+            local what
+            if r.power == "secret" then
+                what = L["MANA_PROBE_SECRET"]
+            elseif type(r.power) == "number" and type(r.max) == "number" and r.max > 0 then
+                what = string.format(L["MANA_PROBE_PLAIN"], r.power, r.max, math.floor(r.power / r.max * 100 + 0.5))
+            else
+                what = tostring(r.power)
+            end
+            print(string.format("  %s (%s, %s): %s; %s", r.name, r.role or "-", r.class or "?", what,
+                string.format(L["MANA_PROBE_GAME"], tostring(r.gameSaysSecret))))
+        end
+        if anySecret then print("  " .. L["MANA_PROBE_WHY"]) end
+    end
+    return data
 end
 
 function MB:SetWindowPreview(enabled)

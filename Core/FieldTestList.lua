@@ -4,7 +4,6 @@ local Utils = NS.Utils
 -- The open in-game checks (kb/testing.md, same ids). Delete an entry once it's confirmed. Questions are English only:
 -- field tests are a development aid (off by default, /bwk tests on).
 local FT = NS.FieldTests
-local MANA_KEY = "CLICK BWK_ManaBreakButton:LeftButton"
 
 local function InDungeon()
     local ok, inInstance, kind = pcall(IsInInstance)
@@ -23,31 +22,12 @@ end
 -- Audit: mana break (kb/addons/Bulwark.md "Audit: mana break")
 -- =========================================================================
 
-FT:Define{
-    id = "mana-key", kind = "auto", title = "Mana break: key binding",
-    when = function() return GetBindingKey(MANA_KEY) ~= nil end,
-    probe = function(d) d.key = GetBindingKey(MANA_KEY); return true end,
-}
+-- mana-key recorded [in-game 2026-12-05]: CTRL-SHIFT-M, in Bulwark's own Keybindings section.
 
--- ManaBreak.lua reports the healer drinking; their mana itself is secret, so you're the judge.
-FT:Define{
-    id = "mana-healer-prompt", kind = "ask", title = "Mana break: healer prompt",
-    question = function(d)
-        local n = d.name or "Your healer"
-        return string.format("%s is drinking.\n1. Before they sat down, did a prompt \"%s: N%% mana\" with their "
-            .. "real mana appear by itself?\n2. Does it say \"%s is drinking\" now?\n3. Once they're back above "
-            .. "the threshold, does it go away?\n(Later keeps this question until you've seen all three.)", n, n, n)
-    end,
-}
+-- mana-healer-prompt passed [in-game 2026-11-29 + user 2026-12-05]: the real %, the fade and "is drinking" work.
 
-FT:Define{
-    id = "mana-announce", kind = "ask", title = "Mana break: announcement",
-    question = function(d)
-        local who = d.kind == "healer" and ("naming " .. tostring(d.healer)) or "saying you need a drink"
-        return string.format("Bulwark just posted a mana break line %s. Did exactly one line go to party chat, "
-            .. "in the %s voice?", who, d.raceVoice and "race" or "plain (neutral)")
-    end,
-}
+-- mana-announce passed [in-game 2026-12-05]: rev 1 (one line, race voice) and the reworked lines by drinking state
+-- (user confirmed both kinds).
 
 FT:Define{
     id = "mana-self-tile", kind = "ask", title = "Mana break: your drink tile",
@@ -57,19 +37,8 @@ FT:Define{
     end,
 }
 
-FT:Define{
-    id = "mana-role-instance", kind = "auto", title = "Mana break: roles and mana inside a dungeon",
-    when = function() return InDungeon() and #PartyUnits() > 0 end,
-    probe = function(d)
-        d.units = {}
-        for _, u in ipairs(PartyUnits()) do
-            local okR, role = pcall(UnitGroupRolesAssigned, u)
-            local okM, mana = pcall(UnitPower, u, 0)
-            d.units[u] = { role = okR and role or "error", manaSecret = okM and Utils.IsSecret(mana) or "error" }
-        end
-        return true
-    end,
-}
+-- mana-role-instance recorded [in-game 2026-11-29, Atal'Hakkar]: roles plain, party mana secret (one member's read
+-- errored). Superseded by mana-secret-probe (below), which also records the game's own answer and the error text.
 
 -- =========================================================================
 -- Marking / Briefing (kb/addons/Bulwark-Briefing.md, Bulwark.md)
@@ -221,5 +190,17 @@ FT:Define{
             end
         end
         return #d.items > 0
+    end,
+}
+
+-- Is another player's mana secret inside a dungeon? (user 2026-12-05 doubted it: the healer prompt shows a %.) The same
+-- data as /bwk audit mana probe: per member, what UnitPower / UnitPowerMax / UnitPowerPercent return to an addon and
+-- C_Secrets.ShouldUnitPowerBeSecret. Recorded once, out of combat, in a dungeon group.
+FT:Define{
+    id = "mana-secret-probe", kind = "auto", title = "Mana break: can an addon read party mana in a dungeon?",
+    when = function() return InDungeon() and #PartyUnits() > 0 end,
+    probe = function(d)
+        for k, v in pairs(NS.AuditManaBreak.Probe(true)) do d[k] = v end
+        return true
     end,
 }

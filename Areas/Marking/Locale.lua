@@ -2,13 +2,13 @@ local ADDON_NAME, NS = ...
 local L = NS.Marking:NewLocale("enUS")
 if not L then return end
 
--- Key bindings (Key Bindings > AddOns)
+-- Key bindings: Bulwark's own section on the Keybindings page (Bindings.xml category)
 BINDING_HEADER_BULWARK = "Bulwark"
 _G["BINDING_NAME_CLICK BWK_PackButton:LeftButton"] = "Mark planned pack"
 _G["BINDING_NAME_CLICK BWK_SkullButton:LeftButton"] = "Next skull on target"
 _G["BINDING_NAME_CLICK BWK_CycleButton:LeftButton"] = "Next free icon on target"
-_G["BINDING_NAME_CLICK BWK_ClearButton:LeftButton"] = "Clear all marks (follow marks come back)"
-_G["BINDING_NAME_CLICK BWK_BriefButton:LeftButton"] = "Post briefing (interrupts for the pack in view)"
+_G["BINDING_NAME_CLICK BWK_ClearButton:LeftButton"] = "Clear all marks"
+_G["BINDING_NAME_CLICK BWK_BriefButton:LeftButton"] = "Post briefing"
 
 
 L["ICON_1"] = "Star"

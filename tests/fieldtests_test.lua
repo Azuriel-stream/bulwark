@@ -32,7 +32,7 @@ return function(sim, t)
     ------------------------------------------------------------------ off by default: nothing happens
     local w = t.fresh()
     t.eq(w.env.BulwarkDB.fieldTests.on, false, "field tests are off by default")
-    FT(w):Saw("mana-announce", { kind = "self" })
+    FT(w):Saw("mana-self-tile", { pct = 20 })
     FT(w):Saw("bwk-summon-credit", { creature = "Servitor" })    -- an auto test would record at once
     w:Advance(60)
     t.ok(next(results(w)) == nil, "off: no results")
@@ -61,7 +61,8 @@ return function(sim, t)
     t.eq(mark and mark.status, "auto", "raid mark fact recorded after an in-combat reading")
     t.ok(not asking(w) or asking(w) ~= "fact-raidtarget-marked", "auto facts never ask")
 
-    ------------------------------------------------------------------ Saw from feature code: the healer drinking
+    ------------------------------------------------------------------ Saw: an ask test reported by feature code
+    -- (fixture "zz-drink", shaped like the retired mana-healer-prompt: ManaBreak reported the healer drinking)
     local g = t.fresh(function(s)
         H.Party(s)
         s.spells[430] = "Drink"
@@ -70,6 +71,10 @@ return function(sim, t)
         s.units.party2.mana = { 100, 100 }
     end)
     pageTest(g)
+    FT(g):Define{ id = "zz-announce", kind = "ask", title = "Announcement",
+        question = function(d) return string.format("Bulwark posted a line naming %s. Did it fit?", d.healer or "?") end }
+    FT(g):Define{ id = "zz-drink", kind = "ask", title = "Healer drinking",
+        question = function(d) return string.format("%s is drinking. Did the prompt show their %%?", d.name or "?") end }
     g:Slash("/bwk tests on")
     g:Slash("/bwk tests reset all")
     -- answer the any-time page question first
@@ -78,11 +83,10 @@ return function(sim, t)
     answer(g, 4)    -- Skip
     t.eq(results(g)["zz-page"].status, "skip", "Skip recorded")
 
-    g.units.party1.auras = { H.Aura(1137, "Drink") }
-    g:Fire("UNIT_AURA", "party1", { isFullUpdate = true })
+    FT(g):Saw("zz-drink", { name = "Lumen" })
     g:Advance(1)
     g:Advance(25)
-    t.eq(asking(g), "mana-healer-prompt", "healer drinking -> the prompt question")
+    t.eq(asking(g), "zz-drink", "healer drinking -> the prompt question")
     t.ok(select(1, popup(g)).question:GetText():find("Lumen is drinking", 1, true), "question names the healer")
 
     -- combat hides the popup; it comes back after the fight
@@ -92,37 +96,37 @@ return function(sim, t)
     t.ok(not asking(g), "no popup in combat")
     g:LeaveCombat()
     g:Advance(25)
-    t.eq(asking(g), "mana-healer-prompt", "asked again after combat")
+    t.eq(asking(g), "zz-drink", "asked again after combat")
 
     -- Later: snoozed, not asked again for a while
     answer(g, 3)
     t.ok(not asking(g), "Later closes it")
     g:Advance(120)
-    t.ok(asking(g) ~= "mana-healer-prompt", "snoozed")
+    t.ok(asking(g) ~= "zz-drink", "snoozed")
 
     -- force it back with /bwk tests ask, then Fail with a note
-    g:Slash("/bwk tests ask mana-healer-prompt")
-    t.eq(asking(g), "mana-healer-prompt", "/bwk tests ask shows it now")
+    g:Slash("/bwk tests ask zz-drink")
+    t.eq(asking(g), "zz-drink", "/bwk tests ask shows it now")
     answer(g, 2)    -- Fail -> note mode
     p = popup(g)
     t.ok(p.note:IsShown() and not p.answers[1]:IsShown(), "Fail asks for a note")
     p.note:SetText("no % shown")
     p.save:Click()
-    t.eq(results(g)["mana-healer-prompt"].status, "fail", "Fail recorded")
-    t.eq(results(g)["mana-healer-prompt"].note, "no % shown", "note saved")
-    t.eq(results(g)["mana-healer-prompt"].data.name, "Lumen", "data saved")
+    t.eq(results(g)["zz-drink"].status, "fail", "Fail recorded")
+    t.eq(results(g)["zz-drink"].note, "no % shown", "note saved")
+    t.eq(results(g)["zz-drink"].data.name, "Lumen", "data saved")
 
-    -- the key: announcement question
-    g:Slash("/bwk audit mana")
+    -- a second reported question (fixture "zz-announce", shaped like the retired mana-announce)
+    FT(g):Saw("zz-announce", { kind = "healer", healer = "Lumen" })
     g:Advance(25)
     local id = asking(g)
-    t.eq(id, "mana-announce", "announcement -> its question")
-    t.ok(select(1, popup(g)).question:GetText():find("naming Lumen", 1, true), "announcement question names the healer")
+    t.eq(id, "zz-announce", "announcement -> its question")
+    t.ok(select(1, popup(g)).question:GetText():find("naming Lumen", 1, true), "question uses the reported data")
     answer(g, 1)
 
     -- reset brings a test back
-    g:Slash("/bwk tests reset mana-announce")
-    t.eq(results(g)["mana-announce"], nil, "reset clears the result")
+    g:Slash("/bwk tests reset zz-announce")
+    t.eq(results(g)["zz-announce"], nil, "reset clears the result")
 
     ------------------------------------------------------------------ boss fight: secrets cleaned, errors counted
     g.units.boss1 = { name = "Taragaman", guid = "Creature-0-1-0-1-11520-0000000009", friendly = false,
