@@ -10,14 +10,6 @@ local function InDungeon()
     return ok and inInstance == true and kind == "party"
 end
 
-local function PartyUnits()
-    local list = {}
-    for i = 1, 4 do
-        if UnitExists("party" .. i) then list[#list + 1] = "party" .. i end
-    end
-    return list
-end
-
 -- =========================================================================
 -- Audit: mana break (kb/addons/Bulwark.md "Audit: mana break")
 -- =========================================================================
@@ -193,14 +185,5 @@ FT:Define{
     end,
 }
 
--- Is another player's mana secret inside a dungeon? (user 2026-12-05 doubted it: the healer prompt shows a %.) The same
--- data as /bwk audit mana probe: per member, what UnitPower / UnitPowerMax / UnitPowerPercent return to an addon and
--- C_Secrets.ShouldUnitPowerBeSecret. Recorded once, out of combat, in a dungeon group.
-FT:Define{
-    id = "mana-secret-probe", kind = "auto", title = "Mana break: can an addon read party mana in a dungeon?",
-    when = function() return InDungeon() and #PartyUnits() > 0 end,
-    probe = function(d)
-        for k, v in pairs(NS.AuditManaBreak.Probe(true)) do d[k] = v end
-        return true
-    end,
-}
+-- mana-secret-probe recorded [in-game 2026-12-05, Dire Maul]: all 4 party members' mana secret (power, max, percent),
+-- C_Secrets.ShouldUnitPowerBeSecret = true for each; the healer's group role read HEALER. Retired.

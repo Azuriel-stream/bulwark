@@ -52,11 +52,25 @@ return function(sim, t)
     t.ok(has(doan, 9433), "Arcane Explosion")
     t.eq(A.Describe(poly):find("script", 1, true), nil, "no trigger text for script spells")
 
+    -- Seen in play (tools/data/learned-abilities.json): Dire Maul East run 2026-12-05.
+    local DM = 429
+    local pus = MK.MobAbilities[DM] and MK.MobAbilities[DM]["Pusillin"]
+    t.ok(pus and pus.play and pus.boss and #pus.ids > 0, "Pusillin: only seen in play, boss, IDs from the 1.12 DB")
+    local fb = has(pus, 15228)
+    t.ok(fb and fb.trigger == "seen" and fb.kicked and fb.cast > 0, "Pusillin's Fireball: seen, interrupted, cast time")
+    sim.spells[15228] = "Fireball"
+    t.ok(A.Describe(fb):find("seen in play", 1, true), "trigger text for seen spells")
+    t.eq(has(pus, 22735), nil, "Spirit of Runn Tum (2-hour aura) filtered out")
+    t.ok(has(MK.MobAbilities[DM]["Death Lash"], 16427), "Death Lash: Virulent Poison added to its data entry")
+    t.eq(MK.MobAbilities[2994] and MK.MobAbilities[2994]["Zarla Ober"], nil, "Zarla Ober (only Blazeroar's spells) filtered out")
+    t.ok(has(MK.MobAbilities[DM]["Fel Lash"], 15230).kicked, "Fel Lash's Arcane Bolt: K from play")
+
     -- Every spell string in the whole file parses (catches a generator format change).
     local n = 0
     for _, mobs in pairs(MK.MobAbilities) do
         for name, entry in pairs(mobs) do
-            t.ok(type(entry.ids) == "table" and #entry.ids > 0, "ids for " .. name)
+            -- Mobs only seen in play may lack IDs (Forever-only mobs not in the logs).
+            t.ok(type(entry.ids) == "table" and (#entry.ids > 0 or entry.play), "ids for " .. name)
             for _, s in ipairs(entry) do
                 local p = A.ParseSpell(s)
                 t.ok(p and p.id > 0 and p.kind ~= "" and p.trigger ~= "", "parses: " .. s)
@@ -73,8 +87,8 @@ return function(sim, t)
     t.ok(not A.Interruptible(A.ParseSpell("1;dmg;0;combat;1;2;")), "instant = not interruptible")
     t.eq(A.ParseSpell("x;dmg"), nil, "garbage refused")
     local k = A.ParseSpell("20787;dmg;0;wcl;0;0;K")
-    t.ok(k.kicked and not k.channel and A.Interruptible(k), "flag K: interrupted in Warcraft Logs runs = interruptible")
-    t.ok(A.Describe(k):find("Warcraft Logs", 1, true) ~= nil, "K shown in the description")
+    t.ok(k.kicked and not k.channel and A.Interruptible(k), "flag K: interrupted in logs or play = interruptible")
+    t.ok(A.Describe(k):find("seen interrupting", 1, true) ~= nil, "K shown in the description")
 
     -- Lookup: case-insensitive; current instance first.
     local entry, real, where = A.Find("ragefire shaman", RFC)

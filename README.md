@@ -217,6 +217,9 @@ Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
 - Forever-only dungeons: what each mob cast, and which casts players interrupted, in public
   [Warcraft Logs](https://www.warcraftlogs.com) reports of completed runs (a few per dungeon), read through the Warcraft
   Logs API. Only mob and spell data is kept. Entries are marked `wcl = true`, spells from it trigger `wcl`.
+- Seen in play: casts Bulwark's Briefing recorded in the author's own dungeon runs (which mob hit the group with which
+  spell, and which casts the group interrupted), filling gaps the sources above miss. Only mob and spell data is kept.
+  Spells from it trigger `seen`; mobs only known from it are marked `play = true`.
 - Briefing hints (`MK.BriefingHints`, from `tools/data/briefing-hints.json` in the development workspace): ability
   flags of the Ruins of Lordaeron and Hall of Thanes bosses adapted from
   ForeverDungeonTools 1.0.1 by Samy Khayat (a modified
