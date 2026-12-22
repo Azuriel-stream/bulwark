@@ -283,7 +283,7 @@ return function(_, t)
     -- Help line and the singular ability count.
     sim:Slash("/bwk mark help")
     t.contains(sim.output, "/bwk mark brief", "help lists the command")
-    sim:Slash("/bwk mark abilities Oggleflint")
-    t.contains(sim.output, "Oggleflint %(Ragefire Chasm%): 1 ability$", "singular: 1 ability")
+    sim:Slash("/bwk mark abilities Plagued Maggot")
+    t.contains(sim.output, "Plagued Maggot %(Stratholme%): 1 ability$", "singular: 1 ability")
     t.eq(#sim.errors, 0, "no Lua errors")
 end

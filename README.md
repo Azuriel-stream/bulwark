@@ -228,7 +228,9 @@ Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
   [cMaNGOS mangos-classic](https://github.com/cmangos/mangos-classic) boss scripts use (GPL-2).
 - Forever-only dungeons: what each mob cast, and which casts players interrupted, in public
   [Warcraft Logs](https://www.warcraftlogs.com) reports of completed runs (a few per dungeon), read through the Warcraft
-  Logs API. Runs of the classic dungeons are used only to find mobs nobody can interrupt (`immune = "logs"`)
+  Logs API. Runs of the classic dungeons are used to correct the
+  database above (abilities that never happen are left out, missing mobs and abilities are added,
+  renamed mobs get their Forever name), to find mobs nobody can interrupt (`immune = "logs"`)
   or stun (`stun = "no"`), and to see which debuffs groups usually remove (flag `D`).
   Only mob and spell data is kept. Entries are marked `wcl = true`, spells from it trigger `wcl`.
 - Seen in play: casts Bulwark's Briefing recorded in the author's own dungeon runs (which mob hit the group with which

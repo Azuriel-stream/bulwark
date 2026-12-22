@@ -52,14 +52,32 @@ return function(sim, t)
     t.ok(has(doan, 9433), "Arcane Explosion")
     t.eq(A.Describe(poly):find("script", 1, true), nil, "no trigger text for script spells")
 
+    -- Classic dungeons, logs first: the name on Forever, mobs the 1.12 DB has no casts for, no objects or quest NPCs.
+    local strat = MK.MobAbilities[329]
+    t.ok(strat["Risen Conjuror"] and not strat["Crimson Conjuror"], "renamed on Forever: found by the new name only")
+    t.ok(strat["Willey Hopebreaker"] and strat["Willey Hopebreaker"].boss, "renamed boss keeps his data")
+    t.ok(strat["Ramstein the Gorger"] and MK.MobAbilities[43]["Mutanus the Devourer"], "bosses only the logs have")
+    t.ok(MK.MobAbilities[349]["Sister of Celebrian"] and not MK.MobAbilities[349]["Sister of Celebras"], "a name met in play stays")
+    local old, new = 0, 0      -- names by body, used while names are hidden, must match the ability data's names
+    for _, variants in pairs(MK.InstanceMobs[329]) do
+        for _, v in ipairs(variants) do
+            if v:find("Crimson Conjuror", 1, true) then old = old + 1 elseif v:find("Risen Conjuror", 1, true) then new = new + 1 end
+        end
+    end
+    t.ok(old == 0 and new > 0, "the instance data uses the Forever names too")
+    t.eq(strat["Ash'ari Crystal"], nil, "objects aren't mobs")
+    t.eq(MK.MobAbilities[229]["Acride"], nil, "quest NPCs aren't mobs")
+
     -- Seen in play (tools/data/learned-abilities.json): Dire Maul East run 2026-12-05.
     local DM = 429
     local pus = MK.MobAbilities[DM] and MK.MobAbilities[DM]["Pusillin"]
-    t.ok(pus and pus.play and pus.boss and #pus.ids > 0, "Pusillin: only seen in play, boss, IDs from the 1.12 DB")
+    t.ok(pus and pus.wcl and pus.boss and #pus.ids > 0, "Pusillin: not in the 1.12 DB's casts, from the logs, boss, with ID")
     local fb = has(pus, 15228)
-    t.ok(fb and fb.trigger == "seen" and fb.kicked and fb.cast > 0, "Pusillin's Fireball: seen, interrupted, cast time")
-    sim.spells[15228] = "Fireball"
-    t.ok(A.Describe(fb):find("seen in play", 1, true), "trigger text for seen spells")
+    t.ok(fb and fb.trigger == "wcl" and fb.kicked and fb.cast > 0, "Pusillin's Fireball: from the logs, interrupted, cast time")
+    local blast = has(pus, 14145)
+    sim.spells[14145] = "Fire Blast"
+    t.ok(blast and blast.trigger == "seen", "his Fire Blast: only seen in play")
+    t.ok(A.Describe(blast):find("seen in play", 1, true), "trigger text for seen spells")
     t.eq(has(pus, 22735), nil, "Spirit of Runn Tum (2-hour aura) filtered out")
     t.ok(has(MK.MobAbilities[DM]["Death Lash"], 16427), "Death Lash: Virulent Poison added to its data entry")
     t.eq(MK.MobAbilities[2994] and MK.MobAbilities[2994]["Zarla Ober"], nil, "Zarla Ober (only Blazeroar's spells) filtered out")
