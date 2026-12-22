@@ -59,7 +59,7 @@ return function(_, t)
     t.eq(B.DefaultPriority(P("5;heal;0;wcl;0;0;K")), "must", "a heal players interrupt in logs = must")
 
     -- 2. Hints and the user's override.
-    local strike = P("11976;dmg;0;combat;6;12;")
+    local strike = P("11976;dmg;1000;combat;6;12;")
     local prio, source, note, deadly = B.Priority(strike, { flags = { "deadly" }, note = "Kills the healer." })
     t.ok(prio == "must" and source == "hint" and note == "Kills the healer." and deadly, "deadly hint = must")
     prio, source = B.Priority(strike, { flags = { interrupt = true } })

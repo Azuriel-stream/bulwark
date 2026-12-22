@@ -140,6 +140,7 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
 [Bulwark] Interrupt: {skull} Ragefire Shaman: Healing Wave -> Tankard (Shield Bash); Ragefire Shaman: Healing Wave -> Kira (Earth Shock)
 [Bulwark] Tremor Totem -> Kira: Frightening Howl (Terrorhowl)
 [Bulwark] Best effort: Lightning Bolt, Shadow Bolt
+[Bulwark] Dispel: Silence (Baroness Anastari) -> Lumen (Dispel Magic), healer first, backup Aldric (Cleanse)
 [Bulwark] Note: Curse of Weakness (Jergosh the Invoker): Curse on the tank: remove it.
 ```
 
@@ -155,6 +156,14 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
 - **Mobs immune to interrupts** (Baron Rivendare) are treated the same way, whatever they cast. Bulwark knows them from
   public logs (many kickable casts, not one interrupted) or, with too few logs, from the classic world database. If your
   group ever does interrupt one, Bulwark goes back to briefing it.
+- **Mobs immune to stuns** never get a stun assigned. Where public logs tell, the Briefing
+  page and `/bwk mark abilities` say *stunnable* or *immune to stuns* next to the mob.
+- **Debuffs worth removing** that nobody is assigned to stop: Bulwark names who removes them, by class and level (magic,
+  curse, disease or poison, from the game's data). Loss of control over 5 seconds, and debuffs groups usually remove in
+  public logs; others only if you choose *dispel*. Loss of control also gets a backup, since the first one can be hit too.
+  It's a plan for the pull: in combat the game hides debuffs from addons, so Bulwark can't call them out as they land.
+- **The Briefing page** lists what Briefing would mention and what you changed; **Show all abilities** adds the rest (mostly
+  instant casts). Each ability only offers choices that can work: nobody can be told to interrupt an instant.
 - **Fears, charms and sleeps:** with a shaman in the group (level 18+), they're told to drop **Tremor Totem**, and
   those casts need no interrupter (instant fears too, which nobody could kick). Without a shaman, they're handled like
   any other cast.
@@ -219,7 +228,8 @@ Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
   [cMaNGOS mangos-classic](https://github.com/cmangos/mangos-classic) boss scripts use (GPL-2).
 - Forever-only dungeons: what each mob cast, and which casts players interrupted, in public
   [Warcraft Logs](https://www.warcraftlogs.com) reports of completed runs (a few per dungeon), read through the Warcraft
-  Logs API. Runs of the classic dungeons are used only to find mobs nobody can interrupt (`immune = "logs"`).
+  Logs API. Runs of the classic dungeons are used only to find mobs nobody can interrupt (`immune = "logs"`)
+  or stun (`stun = "no"`), and to see which debuffs groups usually remove (flag `D`).
   Only mob and spell data is kept. Entries are marked `wcl = true`, spells from it trigger `wcl`.
 - Seen in play: casts Bulwark's Briefing recorded in the author's own dungeon runs (which mob hit the group with which
   spell, and which casts the group interrupted), filling gaps the sources above miss. Only mob and spell data is kept.

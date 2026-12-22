@@ -364,7 +364,8 @@ local COL_SPELL, COL_DEFAULT, COL_YOURS, COL_NOTE = 18, 194, 262, 376
 local COL_SPELL_W, COL_DEFAULT_W, COL_YOURS_W = 170, 64, 104
 local briefData = {}   -- [row index] = AbilityRows item (plain table, see rowData)
 local briefPage
-local PRIO_TEXT_COLOR = { must = "ffff5555", should = "ffffd100", info = "ff66ccff", ignore = "ff9d9d9d" }
+local PRIO_TEXT_COLOR = { must = "ffff5555", should = "ffffd100", info = "ff66ccff", ignore = "ff9d9d9d",
+                          warn = "ffff9933", dispel = "ffcc88ff" }
 local SEEN_MARK = " |TInterface\\RaidFrame\\ReadyCheck-Ready:12|t"   -- seen in play (tooltip says how)
 
 local function PrioText(prio)
@@ -375,9 +376,9 @@ local function DefaultLabel()
     return "|cff9d9d9d" .. L["BRIEF_PAGE_DEFAULT"] .. "|r"
 end
 
-local function BriefPrioOptions()
+local function BriefPrioOptions(spell)
     local opts = { { key = "", label = DefaultLabel() } }
-    for _, prio in ipairs({ "must", "should", "info", "ignore" }) do opts[#opts + 1] = { key = prio, label = PrioText(prio) } end
+    for _, prio in ipairs(spell and MK.Briefing.Choices(spell) or {}) do opts[#opts + 1] = { key = prio, label = PrioText(prio) } end
     return opts
 end
 
@@ -421,8 +422,8 @@ local function BriefRow(parent, i)
         if not (r and r.spell) then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(MK.Abilities.Describe(r.spell), 1, 1, 1, 1, true)
-        GameTooltip:AddLine(string.format(L["BRIEF_PAGE_DEFAULT_TIP"], PrioText(r.auto),
-            L["BRIEF_PAGE_SRC_" .. r.autoSource]), nil, nil, nil, true)
+        GameTooltip:AddLine(string.format(L["BRIEF_PAGE_DEFAULT_TIP"], PrioText(r.auto), L["BRIEF_MEANS_" .. r.auto])
+            .. (r.autoSource == "hint" and L["BRIEF_PAGE_FROM_HINT"] or ""), nil, nil, nil, true)
         if r.seen then
             GameTooltip:AddLine(string.format(r.seen.how == "kick" and L["BRIEF_SEEN_KICK"] or L["BRIEF_SEEN_HIT"],
                 r.seen.n or 1), 0.4, 1, 0.4, true)
@@ -434,8 +435,9 @@ local function BriefRow(parent, i)
     row.auto:SetPoint("LEFT", COL_DEFAULT, 0)
     row.auto:SetWidth(COL_DEFAULT_W)
     row.auto:SetJustifyH("LEFT")
-    row.prio = Kit.AttachList(Kit.Button(row, "", COL_YOURS_W), BriefPrioOptions,
-        function() local r = briefData[i]; return r and r.override and r.override.prio or "" end,
+    row.prio = Kit.AttachList(Kit.Button(row, "", COL_YOURS_W),
+        function() return BriefPrioOptions(briefData[i] and briefData[i].spell) end,
+        function() local r = briefData[i]; return r and r.yours or "" end,
         function(prio)
             local r = briefData[i]
             if not (r and r.spell) then return end
@@ -503,7 +505,7 @@ briefPage = NS:AddPage(area.key, {
         page.page = 1
         page.prevZone = Kit.Button(parent, L["BTN_PREV"], 28, function() StepBriefZone(-1) end)
         page.prevZone:SetPoint("TOPLEFT", 0, 0)
-        page.zoneDrop = Kit.Dropdown(parent, 300, function()
+        page.zoneDrop = Kit.Dropdown(parent, 220, function()
             local opts = {}
             for _, z in ipairs(BriefInstances()) do
                 local label = z.name
@@ -523,7 +525,13 @@ briefPage = NS:AddPage(area.key, {
             MK:Set("briefTile", checked)
             MK.BriefingTile:Refresh()
         end)
-        page.tile:SetPoint("LEFT", page.nextZone, "RIGHT", 18, 0)
+        page.tile:SetPoint("LEFT", page.nextZone, "RIGHT", 14, 0)
+        -- Off each session: the short list is what needs attention, the rest is for the odd note.
+        page.showAll = Kit.Checkbox(parent, L["BRIEF_SHOW_ALL"], L["BRIEF_SHOW_ALL_DESC"], function(checked)
+            page.all, page.page = checked, 1
+            page:refresh()
+        end)
+        page.showAll:SetPoint("LEFT", page.tile.Text, "RIGHT", 14, 0)
 
         local cardH = BRIEF_HEAD_H + BRIEF_ROWS * BRIEF_ROW_H + 18
         local card = Card(parent, nil, -34, cardH)
@@ -543,6 +551,8 @@ briefPage = NS:AddPage(area.key, {
             row:SetPoint("RIGHT", card, "RIGHT", -10, 0)
             page.rows[i] = row
         end
+        page.empty = Kit.Paragraph(card, L["BRIEF_PAGE_EMPTY"], 420, 12, C.muted)
+        page.empty:SetPoint("TOPLEFT", 10 + COL_SPELL, -10 - BRIEF_HEAD_H - 8)
 
         local by = -34 - cardH - 8
         page.nextPage = Kit.Button(parent, L["BTN_NEXT"], 28, function() page.page = page.page + 1; page:refresh() end)
@@ -566,7 +576,8 @@ briefPage = NS:AddPage(area.key, {
             page.instance = Known(here) and here or 389   -- Ragefire Chasm
         end
         page.zoneDrop:Refresh()
-        local rows = MK.Briefing.AbilityRows(page.instance)
+        local rows = MK.Briefing.AbilityRows(page.instance, not page.all)
+        page.empty:SetShown(#rows == 0)
         local pages = math.max(1, math.ceil(#rows / BRIEF_ROWS))
         page.page = math.max(1, math.min(page.page or 1, pages))
         page.pageText:SetText(string.format(L["MOBS_PAGE"], page.page, pages))
@@ -584,12 +595,13 @@ briefPage = NS:AddPage(area.key, {
                 row.prio:SetShown(not isMob)
                 row.note:SetShown(not isMob)
                 if isMob then
-                    row.mob:SetText(r.mob .. (r.boss and ("  |cff9d9d9d" .. L["BRIEF_BOSS"] .. "|r") or ""))
+                    row.mob:SetText(r.mob .. (r.boss and ("  |cff9d9d9d" .. L["BRIEF_BOSS"] .. "|r") or "")
+                        .. (r.stun and ("  " .. r.stun) or ""))
                 else
                     row.spell:SetText(MK.Briefing.SpellName(r.spell.id) .. (r.seen and SEEN_MARK or ""))
                     row.auto:SetText(PrioText(r.auto))
                     local o = r.override
-                    row.prio:SetLabel(o and o.prio and PrioText(o.prio) or DefaultLabel())
+                    row.prio:SetLabel(r.yours and PrioText(r.yours) or DefaultLabel())
                     if not row.note:HasFocus() then row.note:SetText(o and o.note or "") end
                     -- A curated hint's note shows in grey until you write your own (yours replaces it).
                     row.note.placeholder:SetText(r.hintNote and string.format(L["BRIEF_PAGE_HINT_NOTE"], r.hintNote)

@@ -19,7 +19,9 @@ local L, Utils, Abilities = MK.L, MK.Utils, MK.Abilities
 -- Pure part (no WoW API apart from spell names): tests drive these directly.
 -- =========================================================================
 
-Briefing.RANK = { must = 3, should = 2, info = 1, ignore = 0 }
+-- must: someone is assigned to stop it. warn: nobody can stop it, the group is told. dispel: someone is assigned to
+-- remove its debuff. should: best effort. info: only its note. ignore: never mentioned.
+Briefing.RANK = { must = 5, warn = 4, dispel = 3, should = 2, info = 1, ignore = 0 }
 
 -- Triggers that never fire during the fight (pre-pull buffs, summons before the pull, on death, ...).
 local OUT_OF_FIGHT = { ooc = true, spawn = true, death = true, home = true, evade = true, kill = true }
@@ -30,19 +32,39 @@ local SHOULD_CAST = 2000   -- ms: a damage/debuff cast this long is worth a kick
 -- Default priority from the data alone. must: interruptible heal or crowd control. should: any other interruptible
 -- cast of 2 s or more, or channelled. ignore: instant, passive, or only outside the fight.
 function Briefing.DefaultPriority(spell)
+    local debuff = spell.worthDispel and spell.dispel and "dispel" or nil   -- what's left when it can't be stopped
     if spell.kind == "passive" or OUT_OF_FIGHT[spell.trigger] then return "ignore" end
     -- "other": the game's data gives no clear effect (e.g. Mana Burn). Instant: noise. With a cast, channelled or
     -- interrupted in logs: a cast like any other (falls through to the should rule below).
-    if spell.kind == "other" and not Abilities.Interruptible(spell) then return "ignore" end
+    if spell.kind == "other" and not Abilities.Interruptible(spell) then return debuff or "ignore" end
     if spell.kind == "cast" then return "should" end   -- seen interrupted in play, kind unknown: worth a kick
     -- Instant fear, charm or sleep (flag F): nothing to kick, but a shaman's Tremor Totem breaks it (Assign).
-    if not Abilities.Interruptible(spell) then return spell.tremor and "info" or "ignore" end
-    -- Can't be kicked (flag N, or an interrupt-immune mob): a heal or crowd control still matters (a stun stops it, else the group is warned);
-    -- "kick it when free" means nothing for the rest.
-    if spell.kind == "heal" or spell.kind == "cc" then return "must" end
-    if spell.nokick then return "ignore" end
+    if not Abilities.Interruptible(spell) then return debuff or (spell.tremor and "info") or "ignore" end
+    -- Can't be kicked (flag N, or an interrupt-immune mob): a heal or crowd control still matters: a stun stops it, else its
+    -- debuff is removed or the group is warned. "Kick it when free" means nothing for the rest.
+    if spell.kind == "heal" or spell.kind == "cc" then
+        return Abilities.Stoppable(spell) and "must" or debuff or "warn"
+    end
+    if spell.nokick then return debuff or "ignore" end
     if spell.channel or spell.cast >= SHOULD_CAST or spell.kicked then return "should" end   -- kicked: groups stop it in logs
-    return "ignore"
+    return debuff or "ignore"
+end
+
+-- The priorities that can work for a spell, best first (the choices on the Briefing page).
+function Briefing.Choices(spell)
+    if spell.kind == "note" then return { "info", "ignore" } end   -- a curated mechanic: only its note
+    local list = Abilities.Stoppable(spell) and { "must", "should" } or { "warn" }
+    if spell.dispel then list[#list + 1] = "dispel" end
+    list[#list + 1], list[#list + 2] = "info", "ignore"
+    return list
+end
+
+-- A priority the spell can't have (a choice saved earlier, a hint) becomes the nearest one that works: nobody can be told
+-- to interrupt an instant.
+function Briefing.Workable(spell, prio)
+    for _, p in ipairs(Briefing.Choices(spell)) do if p == prio then return prio end end
+    if spell.kind == "note" or prio == "dispel" then return "info" end
+    return prio == "warn" and "must" or "warn"
 end
 
 local function FlagSet(flags)
@@ -64,10 +86,10 @@ function Briefing.Priority(spell, hint, override)
     -- Your note counts with any priority, also with Auto (override without prio).
     local note = (override and override.note) or (hint and hint.note)
     if override and Briefing.RANK[override.prio] then
-        return override.prio, "user", note, deadly
+        return Briefing.Workable(spell, override.prio), "user", note, deadly
     end
     if hint then
-        if flags.deadly or flags.interrupt then return "must", "hint", note, deadly end
+        if flags.deadly or flags.interrupt then return Briefing.Workable(spell, "must"), "hint", note, deadly end
         for _, f in ipairs(INFO_FLAGS) do
             if flags[f] then return "info", "hint", note, deadly end
         end
@@ -204,11 +226,56 @@ local function TopItem(mob, prio)
     end
 end
 
--- The must casts of a mob that this interrupt stops: a stun stops any cast, a kick only kickable ones (no flag N).
+-- Who can remove a debuff type: class and level from Audit's table (the game's data), the spell named in chat, healers and
+-- hybrids in the order they're asked.
+local DISPEL_ORDER = { "PRIEST", "DRUID", "SHAMAN", "PALADIN", "MAGE" }
+local DISPEL_SPELL = {
+    Magic   = { PRIEST = 527, PALADIN = 4987 },                    -- Dispel Magic, Cleanse
+    Curse   = { MAGE = 475, DRUID = 2782 },                        -- Remove Lesser Curse, Remove Curse
+    Disease = { PRIEST = 528, PALADIN = 1152, SHAMAN = 2870 },     -- Cure Disease, Purify, Cure Disease
+    Poison  = { DRUID = 8946, PALADIN = 1152, SHAMAN = 526 },      -- Cure Poison, Purify, Cure Poison
+}
+
+-- Localized class names that remove a type.
+function Briefing.DispelClasses(dtype)
+    local names = {}
+    for _, class in ipairs(DISPEL_ORDER) do
+        if DISPEL_SPELL[dtype][class] then
+            local name = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]
+            names[#names + 1] = type(name) == "string" and name or class:sub(1, 1) .. class:sub(2):lower()
+        end
+    end
+    return names
+end
+
+-- The group members who can remove a type, best first: the tank last (busy), then by class order, level, name.
+function Briefing.Dispellers(members, dtype)
+    local levels, rank, list = NS.AuditData.DISPEL_LEVELS[dtype], {}, {}
+    for i, class in ipairs(DISPEL_ORDER) do rank[class] = i end
+    for _, m in ipairs(members) do
+        local need = m.class and levels[m.class]
+        if need and (tonumber(m.level) or 0) >= need then
+            local spell = DISPEL_SPELL[dtype][m.class]
+            if m.class == "PALADIN" and m.level >= NS.AuditData.DISPEL_LEVELS.Magic.PALADIN then spell = 4987 end
+            list[#list + 1] = { short = m.short, tank = m.tank and 1 or 0, rank = rank[m.class], level = m.level, spell = spell }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.tank ~= b.tank then return a.tank < b.tank end
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        if a.level ~= b.level then return a.level > b.level end
+        return a.short < b.short
+    end)
+    return list
+end
+
+-- The must casts of a mob that this interrupt stops: a stun stops any cast unless the mob is immune to stuns, a kick
+-- only kickable ones (no flag N).
 -- Nothing stops an unstoppable one (flag U: it stuns everyone around as it starts): it stays a heads-up.
 local function Stops(kit, spell)
     if spell.unstoppable then return false end
-    return kit.kind == "stun" or not spell.nokick
+    if kit.kind == "stun" then return not spell.nostun end
+    return not spell.nokick
 end
 
 local function MustNamesFor(mob, kit)
@@ -228,7 +295,8 @@ end
 -- takes a stunner; stunners go to those mobs first. An unstoppable must (flag U) takes nobody (a heads-up line). A tank left without a must takes the top kickable should of a boss
 -- in view. A shaman in the group (member.tremor; the highest level) drops Tremor Totem for every listed fear, charm or
 -- sleep (flag F): those casts get item.totem = that member and take no interrupter. Sets mob.assigned =
--- { { short, kit } } and mob.covers = spell names watched. Returns the members left over (the totem shaman still
+-- { { short, kit } } and mob.covers = spell names watched. Debuffs worth removing that nobody is assigned to stop get
+-- item.dispel = { who, backup? } (Dispellers; the backup only for loss of control: the first one may be hit too). Returns the members left over (the totem shaman still
 -- interrupts).
 function Briefing.Assign(mobs, members)
     local totem
@@ -307,6 +375,20 @@ function Briefing.Assign(mobs, members)
             tank = nil
         end
     end
+    for _, mob in ipairs(mobs) do
+        local stopped = {}
+        if #mob.assigned >= (mob.count or 1) then for _, n in ipairs(mob.covers or {}) do stopped[n] = true end end
+        for _, item in ipairs(mob.spells) do
+            item.dispel = nil
+            local spell = item.spell
+            local wanted = spell.dispel and (item.prio == "dispel"
+                or (spell.worthDispel and (item.prio == "must" or item.prio == "should")))
+            if wanted and not item.totem and not stopped[SpellName(spell.id)] then
+                local who = Briefing.Dispellers(members, spell.dispel)
+                if who[1] then item.dispel = { who = who[1], backup = spell.kind == "cc" and who[2] or nil } end
+            end
+        end
+    end
     local left = {}
     if tank then left[1] = tank end
     for i, m in ipairs(others) do
@@ -321,12 +403,30 @@ end
 --   [Bulwark] Tremor Totem -> Rainclaw: Frightening Howl (Terrorhowl)   (fears a shaman's totem breaks)
 --   [Bulwark] Best effort: Healing Wave, Lightning Bolt, Shadow Bolt   (musts nobody was free for come first)
 --   [Bulwark] Can't interrupt: Frightening Howl (Terrorhowl)   (kick-proof musts no stunner covers: a heads-up)
+--   [Bulwark] Dispel: Silence (Baroness Anastari) -> Lumen (Dispel Magic), healer first, backup Aldric (Cleanse)
 --   [Bulwark] Note: Leech Poison (Witherfang): Poisons the tank.   (every listed cast with a note)
 -- Plain spell names, never links (kb/gotchas.md#spell-link-chat); no bare "|" (#chat-pipe). Empty when there is
 -- nothing to say.
 function Briefing.BuildLines(mobs)
     local interrupt, best, notes, covered, mustNames, bestSeen, nokick, nokickSeen = {}, {}, {}, {}, {}, {}, {}, {}
     local tremor, tremorSeen, totem = {}, {}, nil
+    local dispels, dispelBy = {}, {}   -- one entry per dispeller (and backup), listing the debuffs
+    local function AddDispel(mob, item)
+        local d, cc = item.dispel, item.spell.kind == "cc"
+        local who = d.who.short .. " (" .. SpellName(d.who.spell) .. ")" .. (cc and L["BRIEF_HEALER_FIRST"] or "")
+            .. (d.backup and string.format(L["BRIEF_BACKUP"], d.backup.short .. " (" .. SpellName(d.backup.spell) .. ")") or "")
+        local entry = SpellName(item.spell.id) .. " (" .. mob.name .. ")"
+        local group = dispelBy[who]
+        if not group then
+            group = { who = who, seen = {} }
+            dispelBy[who], dispels[#dispels + 1] = group, group
+        end
+        if not group.seen[entry] then group.seen[entry], group[#group + 1] = true, entry end
+    end
+    local function AddHeadsUp(mob, item)
+        local entry = SpellName(item.spell.id) .. " (" .. mob.name .. ")"
+        if not nokickSeen[entry] then nokickSeen[entry], nokick[#nokick + 1] = true, entry end
+    end
     local function AddBest(n)
         if not bestSeen[n] then bestSeen[n], best[#best + 1] = true, n end
     end
@@ -350,14 +450,15 @@ function Briefing.BuildLines(mobs)
                 local n = SpellName(item.spell.id)
                 mustNames[n] = true
                 if item.spell.nokick then
-                    local entry = n .. " (" .. mob.name .. ")"
-                    if (short or not here[n]) and not nokickSeen[entry] then
-                        nokickSeen[entry], nokick[#nokick + 1] = true, entry
-                    end
+                    if (short or not here[n]) and not item.dispel then AddHeadsUp(mob, item) end
                 elseif short then
                     AddBest(n)
                 end
+            elseif item.prio == "warn" or (item.prio == "dispel" and not item.dispel and item.spell.kind == "cc"
+                and Abilities.Interruptible(item.spell)) then   -- a loss of control you see coming, nobody can remove it
+                AddHeadsUp(mob, item)
             end
+            if item.dispel then AddDispel(mob, item) end
         end
         for _, item in ipairs(mob.spells) do
             if item.note and item.note ~= "" then   -- your note (or a hint's) on any listed cast
@@ -377,6 +478,9 @@ function Briefing.BuildLines(mobs)
     end
     for _, l in ipairs(Wrap(L["BRIEF_BEST_EFFORT"], best, ", ")) do lines[#lines + 1] = l end
     for _, l in ipairs(Wrap(L["BRIEF_NO_KICK"], nokick, ", ")) do lines[#lines + 1] = l end
+    local dispelText = {}
+    for i, g in ipairs(dispels) do dispelText[i] = table.concat(g, ", ") .. " -> " .. g.who end
+    for _, l in ipairs(Wrap(L["BRIEF_DISPEL"], dispelText, "; ")) do lines[#lines + 1] = l end
     for _, l in ipairs(Wrap(L["BRIEF_NOTE"], notes, "; ")) do lines[#lines + 1] = l end
     for i, l in ipairs(lines) do lines[i] = l:gsub("|", "/") end   -- a mob or note can't break the message
     return lines
@@ -444,7 +548,7 @@ function Briefing.FindEntry(name, instanceID)
     for k in pairs(hints or {}) do if type(k) == "string" then mechanics[#mechanics + 1] = k end end
     table.sort(mechanics)
     if not learned and #mechanics == 0 then return entry, realName, where end
-    local merged, have, ids = { boss = entry and entry.boss, immune = entry and entry.immune, seen = learned,
+    local merged, have, ids = { boss = entry and entry.boss, immune = entry and entry.immune, stun = entry and entry.stun, seen = learned,
         mechanics = mechanics }, {}, {}
     for _, s in ipairs(entry or {}) do
         merged[#merged + 1] = s
@@ -601,7 +705,7 @@ end
 
 -- =========================================================================
 -- Your edits (build step 4, Marking > Briefing page): per mob name and spell, a priority and/or a note.
--- BulwarkDB.marking.briefing.overrides[mobName][spellID] = { prio = "must"|"should"|"info"|"ignore"|nil, note = "..." }
+-- BulwarkDB.marking.briefing.overrides[mobName][spellID] = { prio = a Briefing.RANK key or nil, note = "..." }
 -- By name, not per dungeon: a mob's casts are the same wherever its name appears.
 -- =========================================================================
 
@@ -645,8 +749,9 @@ end
 
 -- Rows for the Briefing page: every mob of an instance with ability data (bosses last, else by name), then each of
 -- its casts once (passives left out): { mob = name, boss = bool } and { mob, spell, auto, autoSource, override }.
--- auto = the priority without your override (data rules or a hint).
-function Briefing.AbilityRows(instanceID)
+-- auto = the priority without your override (data rules or a hint). usefulOnly: leaves out the casts Briefing ignores
+-- unless you changed or noted them, and mobs with nothing left (most of the list: instants, nothing to do about them).
+function Briefing.AbilityRows(instanceID, usefulOnly)
     local mobs = {}
     for name in pairs(MK.MobAbilities and MK.MobAbilities[instanceID] or {}) do mobs[name] = true end
     for name in pairs(Briefing.LearnedMobs(instanceID)) do mobs[name] = true end
@@ -670,14 +775,18 @@ function Briefing.AbilityRows(instanceID)
                 seen[spell.id] = true
                 local auto, source = Briefing.Priority(spell, hints and hints[spell.id], nil)
                 local hint = hints and hints[spell.id]
-                spells[#spells + 1] = { mob = name, spell = spell, auto = auto, autoSource = source,
-                                        override = Briefing.GetOverride(name, spell.id),
-                                        seen = entry.seen and entry.seen[spell.id],
-                                        hintNote = hint and hint.note ~= "" and hint.note or nil }
+                local override = Briefing.GetOverride(name, spell.id)
+                if not usefulOnly or auto ~= "ignore" or override then
+                    spells[#spells + 1] = { mob = name, spell = spell, auto = auto, autoSource = source,
+                                            override = override,
+                                            yours = override and override.prio and Briefing.Workable(spell, override.prio),
+                                            seen = entry.seen and entry.seen[spell.id],
+                                            hintNote = hint and hint.note ~= "" and hint.note or nil }
+                end
             end
         end
         if #spells > 0 then
-            rows[#rows + 1] = { mob = name, boss = entry.boss == true }
+            rows[#rows + 1] = { mob = name, boss = entry.boss == true, stun = Abilities.StunText(entry) }
             for _, r in ipairs(spells) do rows[#rows + 1] = r end
         end
     end
@@ -768,7 +877,7 @@ local function Display(text)
 end
 Briefing.Display = Display
 
-local PRIO_COLOR = { must = "ffff5555", should = "ffffd100", info = "ff66ccff" }
+local PRIO_COLOR = { must = "ffff5555", should = "ffffd100", info = "ff66ccff", warn = "ffff9933", dispel = "ffcc88ff" }
 
 -- /bwk mark brief preview: what Briefing sees and would post, printed locally.
 function Briefing.Preview()
@@ -780,8 +889,10 @@ function Briefing.Preview()
             local tags = {}
             if item.source ~= "data" then tags[#tags + 1] = L["BRIEF_SRC_" .. item.source] end
             if item.spell.unstoppable then tags[#tags + 1] = L["BRIEF_UNSTOPPABLE_MARK"]
+            elseif item.spell.nokick and item.spell.nostun then tags[#tags + 1] = L["BRIEF_NO_KICK_STUN_MARK"]
             elseif item.spell.nokick then tags[#tags + 1] = L["BRIEF_NO_KICK_MARK"] end
             if item.totem then tags[#tags + 1] = L["BRIEF_TREMOR_MARK"] end
+            if item.dispel then tags[#tags + 1] = string.format(L["BRIEF_DISPEL_MARK"], item.dispel.who.short) end
             parts[#parts + 1] = string.format("|c%s%s|r %s%s", PRIO_COLOR[item.prio], L["BRIEF_PRIO_" .. item.prio],
                 SpellName(item.spell.id), #tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "")
         end

@@ -24,7 +24,7 @@ return function(_, t)
     t.ok(not A.Kickable(shard), "not kickable")
     t.ok(A.Describe(shard):find("can't be stopped", 1, true) ~= nil, "description says it: " .. A.Describe(shard))
     t.ok(not P("1282071;cc;2000;wcl;0;0;AN").unstoppable, "a plain kick-proof cast isn't unstoppable")
-    t.eq(B.DefaultPriority(shard), "must", "group stun = must (a heads-up)")
+    t.eq(B.DefaultPriority(shard), "warn", "group stun = warn (a heads-up)")
 
     -- 2. Data only (no hint): even a paladin's Hammer of Justice isn't given it.
     local tank = { short = "Tankard", tank = true, kit = B.KitFor("WARRIOR", 48, { known = knows({ [72] = true }), shield = true }) }

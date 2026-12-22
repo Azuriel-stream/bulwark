@@ -8,7 +8,7 @@ local MK = NS.Marking
 -- hidden until the briefing would read differently (another pack, new marks, other interrupters).
 -- A plain button (nothing protected): hiding it in combat is allowed, and posting is plain party chat.
 local Tile = MK:RegisterModule("BriefingTile")
-local L, Briefing = MK.L, MK.Briefing
+local L, Briefing, Abilities = MK.L, MK.Briefing, MK.Abilities
 
 local SIZE = 36
 local ICON = "Interface\\Icons\\Ability_Kick"
@@ -27,11 +27,17 @@ Tile.current = nil        -- { mobs, lines, text, label } of the briefing the ti
 -- =========================================================================
 
 -- Worth a tile: a mob with a must cast or a fear a shaman's Tremor Totem covers (item.totem, after Assign), or a boss
--- with anything listed (its should goes to the tank).
+-- with anything listed (its should goes to the tank). Debuffs to remove only count when they take a player out: a tile for
+-- every slowing poison would be noise (the line is still posted with the rest).
+local function WorthItem(mob, item)
+    return item.prio == "must" or item.prio == "warn" or item.totem or mob.boss
+        or (item.spell.kind == "cc" and (item.dispel or item.prio == "dispel") and Abilities.Interruptible(item.spell))
+end
+
 function Briefing.Worth(mobs)
     for _, mob in ipairs(mobs) do
         for _, item in ipairs(mob.spells) do
-            if item.prio == "must" or item.totem or mob.boss then return true end
+            if WorthItem(mob, item) then return true end
         end
     end
     return false
@@ -43,7 +49,7 @@ function Briefing.TileLabel(mobs)
     for _, mob in ipairs(mobs) do
         local listed = false
         for _, item in ipairs(mob.spells) do
-            if item.prio == "must" or item.totem or mob.boss then listed = true end
+            if WorthItem(mob, item) then listed = true end
         end
         if listed then names[#names + 1] = Briefing.MobLabel(mob) end
     end

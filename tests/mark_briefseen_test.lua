@@ -138,7 +138,7 @@ return function(_, t)
 
     -- 5. Page: the learned dungeon is offered; seen spells carry the mark.
     local page = H.page(sim, "briefing")
-    page.instance = NODATA
+    page.instance, page.all = NODATA, true
     page:refresh()
     t.contains({ page.zoneDrop.label:GetText() }, "Test Dungeon", "learned dungeon in the picker")
     t.contains({ page.rows[4].spell:GetText() }, "ReadyCheck%-Ready", "seen mark on Shadow Hex")

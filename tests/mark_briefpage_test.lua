@@ -70,7 +70,35 @@ return function(_, t)
     local page = H.page(sim, "briefing")
     t.ok(page and page.rows, "Briefing page built")
     t.contains({ page.zoneDrop.label:GetText() }, "Ragefire Chasm", "opens on the dungeon you're in")
-    t.contains({ page.rows[1].mob:GetText() }, "Earthborer", "first row: a mob")
+    -- Short list by default: only what Briefing mentions, or what you changed. "Show all abilities" brings the rest.
+    local short, all = B.AbilityRows(RFC, true), B.AbilityRows(RFC)
+    t.ok(#short < #all, "the short list is shorter: " .. #short .. " of " .. #all)
+    local lastMob
+    for i, r in ipairs(short) do
+        if r.spell then t.ok(r.auto ~= "ignore", "nothing ignored: " .. r.mob)
+        else t.ok(short[i + 1] and short[i + 1].spell, "no mob without casts: " .. r.mob); lastMob = r.mob end
+    end
+    t.ok(lastMob, "something listed")
+    B.SetOverride("Earthborer", all[2].spell.id, nil, "Watch out")
+    t.eq(B.AbilityRows(RFC, true)[1].mob, "Earthborer", "a note brings an ignored cast into the short list")
+    B.SetOverride("Earthborer", all[2].spell.id, nil, nil)
+    t.ok(not page.showAll:GetChecked() and page.rows[1].mob:GetText():find("Earthborer", 1, true) == nil, "short list shown")
+    page.showAll:Click()
+    t.contains({ page.rows[1].mob:GetText() }, "Earthborer", "all: first row is a mob without anything to do")
+
+    -- Only choices that can work: an instant can't be a must, only a removable debuff can be dispelled.
+    local P = MK.Abilities.ParseSpell
+    local function choices(s) return table.concat(B.Choices(P(s)), " ") end
+    t.eq(choices("11986;heal;3000;allyhp;24;24;"), "must should info ignore", "a cast")
+    t.eq(choices("15754;dmg;0;combat;7;17;"), "warn info ignore", "an instant (Cleave)")
+    t.eq(choices("17105;debuff;0;combat;7;17;2"), "warn dispel info ignore", "an instant curse")
+    t.eq(table.concat(B.Choices({ id = "@Patrol", kind = "note", cast = 0 }), " "), "info ignore", "a mechanic")
+    local cleave = P("15754;dmg;0;combat;7;17;")
+    t.eq((B.Priority(cleave, nil, { prio = "must" })), "warn", "a must saved on Cleave earlier: nobody told to interrupt it")
+    local mobs = { { name = "Baron", count = 1, spells = B.MobSpells({ "15754;dmg;0;combat;7;17;" }, function() return nil, { prio = "must" } end) } }
+    B.Assign(mobs, { { short = "Tankard", tank = true, class = "WARRIOR", level = 60,
+                       kit = B.KitFor("WARRIOR", 60, { known = function() return true end, shield = true }) } })
+    t.eq(#mobs[1].assigned, 0, "nobody assigned to Cleave")
     local hwRow
     for _ = 1, 5 do
         for _, row in ipairs(page.rows) do

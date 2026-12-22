@@ -15,6 +15,10 @@ local L, Utils = MK.L, MK.Utils
 -- (the game's data: no silence prevention type; a stun or a kill still stops it), F fear, charm or sleep (a shaman's
 -- Tremor Totem removes it), U unstoppable: an instant channel that stuns, fears or confuses everyone around it as it
 -- starts (Landslide's Summon Shardlings), so neither a kick nor a stun from those it hits can stop it (implies nokick).
+-- 1-4 = its debuff can be removed from players (magic, curse, disease, poison: the game's dispel types), D = worth telling
+-- the group to remove it (loss of control over 5 s, or groups often remove it in logged runs).
+local DISPEL_TYPE = { ["1"] = "Magic", ["2"] = "Curse", ["3"] = "Disease", ["4"] = "Poison" }
+
 function Abilities.ParseSpell(s)
     if type(s) ~= "string" then return nil end
     local id, kind, cast, trigger, rmin, rmax, flags, arg = strsplit(";", s)
@@ -28,6 +32,7 @@ function Abilities.ParseSpell(s)
         kicked = flags:find("K", 1, true) ~= nil,
         nokick = flags:find("N", 1, true) ~= nil or flags:find("U", 1, true) ~= nil,
         unstoppable = flags:find("U", 1, true) ~= nil,
+        dispel = DISPEL_TYPE[flags:match("[1-4]")], worthDispel = flags:find("D", 1, true) ~= nil,
         tremor = flags:find("F", 1, true) ~= nil, arg = tonumber(arg),
     }
 end
@@ -40,6 +45,13 @@ end
 -- Stopped by a kick (Kick, Pummel, Shield Bash, Counterspell, Earth Shock), not only by a stun.
 function Abilities.Kickable(spell)
     return Abilities.Interruptible(spell) and not spell.nokick
+end
+
+-- Can anyone stop it at all: a kick or a stun works on it. False for instants and curated mechanics too.
+-- (kind "cast" = interrupted in play, cast time unknown.)
+function Abilities.Stoppable(spell)
+    if not (Abilities.Interruptible(spell) or spell.kind == "cast") or spell.unstoppable then return false end
+    return not (spell.nokick and spell.nostun)
 end
 
 -- Lowercase name -> { [instanceID] = realName }, built on first use.
@@ -96,6 +108,10 @@ function Abilities.Spells(entry)
             if Abilities.Kickable(spell) then spell.nokick, spell.immune = true, immune end
         end
     end
+    -- entry.stun: "yes" (stuns landed on it in logged runs), "no" (immune to them), nil (not known).
+    if entry.stun == "no" then
+        for _, spell in ipairs(list) do spell.nostun = true end
+    end
     return list
 end
 
@@ -128,11 +144,21 @@ function Abilities.Describe(spell)
     end
     if spell.kicked then parts[#parts + 1] = L["ABIL_KICKED"]
     elseif spell.unstoppable then parts[#parts + 1] = L["ABIL_UNSTOPPABLE"]
+    elseif spell.nokick and spell.nostun and Abilities.Interruptible(spell) then parts[#parts + 1] = L["ABIL_NO_KICK_STUN"]
     elseif spell.immune then parts[#parts + 1] = L["ABIL_IMMUNE"]
     elseif spell.nokick and Abilities.Interruptible(spell) then parts[#parts + 1] = L["ABIL_NO_KICK"]
     elseif Abilities.Interruptible(spell) then parts[#parts + 1] = L["ABIL_INTERRUPTIBLE"] end
     if spell.tremor then parts[#parts + 1] = L["ABIL_TREMOR"] end
+    if spell.dispel then
+        parts[#parts + 1] = string.format(L["ABIL_DISPEL"], L["ABIL_DISPEL_" .. spell.dispel],
+            table.concat(MK.Briefing.DispelClasses(spell.dispel), ", "))
+    end
     return SpellName(spell.id) .. ": " .. table.concat(parts, ", ")
+end
+
+-- "stunnable", "immune to stuns", or nil when nobody knows.
+function Abilities.StunText(entry)
+    return entry and entry.stun and L["ABIL_STUN_" .. entry.stun] or nil
 end
 
 -- The target's name as far as we know it: readable (open world), learned via %t, or unique offline data name.
@@ -160,5 +186,7 @@ function Abilities.Report(name)
     local spells = Abilities.Spells(entry)
     local where = MK.MobAbilityInstances and MK.MobAbilityInstances[instanceID] or tostring(instanceID)
     MK:Print(#spells == 1 and L["ABIL_HEADER_ONE"] or L["ABIL_HEADER"], realName, where, #spells)
+    local stun = Abilities.StunText(entry)
+    if stun then print("  " .. stun) end
     for _, spell in ipairs(spells) do print("  " .. Abilities.Describe(spell)) end
 end

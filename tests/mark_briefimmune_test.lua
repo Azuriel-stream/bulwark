@@ -27,7 +27,7 @@ return function(_, t)
     t.eq(baron.immune, "logs", "data: Baron immune, from the logs")
     local bolt = Get(A.Spells(baron), 17393)
     t.ok(bolt and bolt.nokick and bolt.immune == "logs" and not A.Kickable(bolt), "his Shadow Bolt can't be kicked")
-    t.ok(A.Describe(bolt):find("can't be kicked|r$") ~= nil, "description says it, without a reason: " .. A.Describe(bolt))
+    t.ok(A.Describe(bolt):find("can't be kicked or stunned|r$") ~= nil, "description says it, without a reason: " .. A.Describe(bolt))
     t.eq(#Lines("Baron Rivendare", baron, { Tank() }), 0, "nothing to brief for Baron")
 
     -- 2. The Shadow Bolts only learned in play (17434, 17435) are covered too: immunity is the mob's.
@@ -55,7 +55,27 @@ return function(_, t)
     t.eq(Lines("Priest", healer, { Tank(), pally })[1], "[Bulwark] Interrupt: Priest: Healing Wave -> Aldric (Hammer of Justice)",
         "the stunner takes it")
 
-    -- 5. Bosses that do get interrupted stay kickable; instants aren't touched.
+    -- 5. Immune to stuns too (logs: every stun on Anastari says "immune"): a heads-up, also with a paladin around.
+    sim.spells[18327] = "Silence"
+    local anastari = MK.MobAbilities[STRAT]["Baroness Anastari"]
+    t.eq(anastari.stun, "no", "data: Anastari immune to stuns")
+    t.ok(A.Describe(Get(A.Spells(anastari), 18327)):find("can't be kicked or stunned", 1, true) ~= nil, "description says both")
+    local lines = Lines("Baroness Anastari", anastari, { Tank(), pally })   -- pally has no class here: nobody to remove it
+    t.eq(lines[1], "[Bulwark] Can't interrupt: Silence (Baroness Anastari)", "nobody assigned to her Silence")
+    t.eq(#lines, 1, "nothing else for her")
+    -- Kickable but not stunnable: the kicker, never the stunner.
+    local nostun = { stun = "no", "11986;heal;3000;allyhp;24;24;" }
+    t.eq(Lines("Priest", nostun, { pally })[1], "[Bulwark] Best effort: Healing Wave", "a stunner isn't assigned")
+    t.eq(Lines("Priest", nostun, { pally, Tank() })[1], "[Bulwark] Interrupt: Priest: Healing Wave -> Tankard (Shield Bash)", "the kicker is")
+    t.eq(MK.MobAbilities[STRAT]["Thuzadin Shadowcaster"].stun, "yes", "data: Shadowcaster stunnable")
+    -- Shown on the Briefing page's mob rows (also through FindEntry's merge: Baron has learned casts here).
+    local rowOf = {}
+    for _, r in ipairs(B.AbilityRows(STRAT)) do if not r.spell then rowOf[r.mob] = r end end
+    t.ok(rowOf["Baron Rivendare"].stun:find("immune to stuns", 1, true) ~= nil, "Baron's row: immune to stuns")
+    t.ok(rowOf["Thuzadin Shadowcaster"].stun:find("stunnable", 1, true) ~= nil, "Shadowcaster's row: stunnable")
+    t.eq(A.StunText({}), nil, "not known: nothing shown")
+
+    -- 6. Bosses that do get interrupted stay kickable; instants aren't touched.
     t.eq(MK.MobAbilities[STRAT]["Thuzadin Shadowcaster"].immune, nil, "Thuzadin Shadowcaster: interrupted in logs")
     t.eq(A.Spells({ immune = "db", "15708;dmg;0;combat;10;25;" })[1].immune, nil, "an instant stays an instant")
 end
