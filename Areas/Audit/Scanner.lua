@@ -222,6 +222,25 @@ function Scanner.ScrollTiles(class, solo, byId)
     return out
 end
 
+-- Item tiles (Data.lua D.ITEMS): in a dungeon or raid, carrying the item, its buff missing or about to run out.
+function Scanner.ItemTiles(c, byId)
+    local out = {}
+    local inInstance, kind = IsInInstance()
+    if not inInstance or (kind ~= "party" and kind ~= "raid") then return out end
+    for _, def in ipairs(D.ITEMS) do
+        if c[def.opt] and (C_Item.GetItemCount(def.item) or 0) > 0 then
+            local name = C_Item.GetItemNameByID(def.item)
+            out[#out + 1] = {
+                tileKey = "ITEM:" .. def.key, key = "ITEM_" .. def.key,
+                label = (type(name) == "string" and name) or L[def.label], hint = "HINT_USE_ITEM",
+                ids = { [def.buff] = true }, warn = CONSUMABLE_WARN, expiresAt = ExpiryOf(byId[def.buff]),
+                action = { type = "item", item = "item:" .. def.item, unit = "player" },
+            }
+        end
+    end
+    return out
+end
+
 local SLOT_COUNT = 18
 local function GearTile(key, detail)
     return { tileKey = "GEAR:" .. key, key = key, label = L["GEAR_" .. key], detail = detail, alwaysShow = true }
@@ -363,6 +382,9 @@ function Scanner:BuildPlan(helpful)
             for _, item in ipairs(Scanner.ScrollTiles(class, solo, byId)) do tiles[#tiles + 1] = item end
         end
     end
+
+    -- Items with a buff for dungeons and raids (Elemental Attractor): solo too, own switches
+    for _, item in ipairs(Scanner.ItemTiles(c, byId)) do tiles[#tiles + 1] = item end
 
     -- 4. Healthstone: only when a warlock (other than you) is around and you carry none
     if c.checkHealthstone and Roster:CountOthers("WARLOCK") > 0 then

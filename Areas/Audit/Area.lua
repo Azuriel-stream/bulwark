@@ -25,6 +25,7 @@ NS.DefaultConfig.audit = {
     consumablesSolo = false,    -- check consumables when ungrouped (both on = always)
     checkScrolls = true,        -- scroll tiles for buffs nobody in the group gives (part of Consumables)
     checkHealthstone = true,
+    checkAttractor = true,      -- Elemental Attractor tile in dungeons and raids (Data.lua D.ITEMS)
     checkDebuffs = true,
     hideResting = true,         -- no buff/consumable tiles in a city or inn (gear warnings and debuffs stay)
     checkDefenseSkill = true,   -- tile: defense skill below the level cap (groups only)
@@ -217,16 +218,26 @@ NS:AddPage(area.key, {
 })
 
 ---------------------------------------------------------------------------------------------------------------
--- Trinkets: situational trinket swaps, one card per trinket (user 2026-12-05: a generic page, so a future trinket
--- with a similar effect gets its own card here). Moved off the Gear page, which ran past the bottom of the window
+-- Items: situational items, one card per item (user 2026-12-22: was Trinkets, with the Carrot only; a future item gets
+-- its own card here). The Carrot moved off the Gear page, which ran past the bottom of the window
 -- [in-game screenshot]. Pages don't scroll: a full page needs a new one.
 ---------------------------------------------------------------------------------------------------------------
 
 NS:AddPage(area.key, {
-    key = "trinkets",
-    title = L["PAGE_TRINKETS"],
+    key = "items",
+    title = L["PAGE_ITEMS"],
     build = function(page, parent)
-        local y = Header(parent, L["PAGE_TRINKETS"], L["AUDIT_TRINKETS_DESC"])
+        local y = Header(parent, L["PAGE_ITEMS"], L["AUDIT_ITEMS_DESC"])
+
+        -- Elemental Attractor (Scanner.ItemTiles)
+        local attractor = Card(parent, L["ITEM_ATTRACTOR"], y, 104)
+        page.attractor = Kit.Checkbox(attractor, L["AUDIT_OPT_ATTRACTOR"], nil, function(checked)
+            cfg().checkAttractor = checked
+            Rescan()
+        end)
+        page.attractor:SetPoint("TOPLEFT", 12, -38)
+        Note(attractor, L["AUDIT_OPT_ATTRACTOR_DESC"], 44, -66, 580)
+        y = y - 114
 
         -- Carrot on a Stick (Carrot.lua): tiles, plus automatic swaps (on when mounting, back after carrotWait s)
         local carrot = Card(parent, L["AUDIT_CARD_CARROT"], y, 240)
@@ -260,6 +271,7 @@ NS:AddPage(area.key, {
         page.carrotWait:SetPoint("TOPLEFT", 12, -204)
     end,
     refresh = function(page)
+        page.attractor:SetChecked(cfg().checkAttractor)
         page.carrot:SetChecked(cfg().carrot)
         page.carrotSlot:SetActive(cfg().carrot)
         page.carrotSlot:Refresh()

@@ -78,6 +78,8 @@ all good. Each tile shows the live buff and timer even in combat.
 - **Scrolls:** a scroll in your bags for a buff nobody in the group gives you (Stamina without a priest; Intellect
   and Spirit for paladins without a mage or priest; Strength, Agility and Protection always); click to use your best
   one on yourself.
+- **Elemental Attractor:** in a dungeon or raid with it in your bags, a tile while Magical Awareness is missing (or in its
+  last minute); click to use it (Audit > Items).
 - **Healthstone:** when a warlock is in the group and you carry none.
 - **Debuffs:** one tile per debuff type you or your group can remove; click to dispel yourself or ask. They sit in
   their own row: keep it near your character and the buff tiles somewhere else, each with its own size.
@@ -93,7 +95,7 @@ all good. Each tile shows the live buff and timer even in combat.
   only Priest, Druid, Shaman or Paladin, else the player you pick on Audit > Mana break. Not in raids: the raid
   leader calls mana breaks there.
 - **Carrot on a Stick:** mounted with the Carrot in your bags, a green tile puts it into the trinket slot you choose
-  (Audit > Gear). A few seconds after you get off with it on, an orange tile lists the trinkets in your bags; the one
+  (Audit > Items). A few seconds after you get off with it on, an orange tile lists the trinkets in your bags; the one
   the Carrot replaced comes first. Not in combat: the game doesn't allow trinket swaps then.
 
 Pages: Checks, Gear (warnings, Carrot on a Stick), Blessings (priority per tank class), Mana break, Tiles (lock, sizes, positions, hide while resting), Sound, Tools. While the window

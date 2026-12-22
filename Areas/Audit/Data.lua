@@ -206,6 +206,14 @@ D.ICONS = {
     UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark",
 }
 
+-- Reusable items that give a buff worth having in dungeons and raids (user 2026-12-22; Audit > Items): a tile when you carry
+-- the item there and its buff isn't up. Click = use it. `opt` = the setting that turns it on.
+-- Elemental Attractor: Magical Awareness for 2 h, instant, 30 s cooldown; lets you loot Motes of Unstable Magic
+-- [data: ItemXItemEffect + ItemEffect + SpellMisc, wowf 1.60.1.71619].
+D.ITEMS = {
+    { key = "ATTRACTOR", item = 281371, buff = 1297774, opt = "checkAttractor", label = "ITEM_ATTRACTOR" },
+}
+
 -- Which classes can remove each debuff type, and from which level (Wowhead Forever learn levels:
 -- Dispel Magic 18, Cleanse 42, Remove Lesser Curse 18, Remove Curse 24, Cure Poison 14 (druid) / 16 (shaman),
 -- Purify 8, Cure Disease 14 (priest) / 22 (shaman)).

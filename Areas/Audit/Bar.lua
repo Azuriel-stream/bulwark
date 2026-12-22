@@ -117,6 +117,11 @@ local function TileDefs(class)
                 icon = (ok and icon) or D.ICONS.SCROLL, warn = CONSUMABLE_WARN }
         end
     end
+    for _, def in ipairs(D.ITEMS) do
+        local ok, icon = pcall(C_Item.GetItemIconByID, def.item)
+        defs[#defs + 1] = { tileKey = "ITEM:" .. def.key, kind = "aura", ids = { def.buff },
+            icon = (ok and icon) or D.ICONS.UNKNOWN, warn = CONSUMABLE_WARN }
+    end
     defs[#defs + 1] = { tileKey = "HEALTHSTONE", kind = "plain", icon = D.ICONS.HEALTHSTONE }
     -- Tank gear warnings (Scanner step 5)
     for _, key in ipairs({ "DEFENSE_SKILL", "NO_SHIELD", "DURABILITY" }) do
@@ -176,7 +181,7 @@ local function ShowTooltip(tile)
     else
         GameTooltip:AddLine(L["HINT_MISSING"], 1, 0.3, 0.3)
     end
-    local hint = item.action and HINTS[item.action.type]
+    local hint = item.hint or (item.action and HINTS[item.action.type])
     if hint then GameTooltip:AddLine(L[hint], 0.6, 0.8, 1) end
     GameTooltip:Show()
 end
