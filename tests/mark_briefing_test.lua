@@ -81,8 +81,8 @@ return function(_, t)
     t.eq(ignored, 0, "nothing ignored for the Shaman")
     list, ignored = B.MobSpells(MK.MobAbilities[RFC]["Searing Blade Warlock"])
     t.ok(#list == 1 and list[1].spell.id == 20791 and ignored == 1, "Warlock: Shadow Bolt; Voidwalker ignored")
-    local sever = MK.MobAbilities[33] and MK.MobAbilities[33]["Sever"]
-    list = B.MobSpells(sever)
+    -- Sever's Shadow Bolt entries, without his interrupt immunity (mark_briefimmune_test.lua).
+    list = B.MobSpells({ "17745;dmg;3000;combat;5;10;", "17745;dmg;3000;list;8;16;" })
     local n17745 = 0
     for _, item in ipairs(list) do if item.spell.id == 17745 then n17745 = n17745 + 1 end end
     t.eq(n17745, 1, "Sever: a spell listed under two triggers counts once")

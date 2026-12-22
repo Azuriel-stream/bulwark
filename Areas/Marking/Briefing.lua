@@ -37,7 +37,7 @@ function Briefing.DefaultPriority(spell)
     if spell.kind == "cast" then return "should" end   -- seen interrupted in play, kind unknown: worth a kick
     -- Instant fear, charm or sleep (flag F): nothing to kick, but a shaman's Tremor Totem breaks it (Assign).
     if not Abilities.Interruptible(spell) then return spell.tremor and "info" or "ignore" end
-    -- Can't be kicked (flag N): a heal or crowd control still matters (a stun stops it, else the group is warned);
+    -- Can't be kicked (flag N, or an interrupt-immune mob): a heal or crowd control still matters (a stun stops it, else the group is warned);
     -- "kick it when free" means nothing for the rest.
     if spell.kind == "heal" or spell.kind == "cc" then return "must" end
     if spell.nokick then return "ignore" end
@@ -444,7 +444,8 @@ function Briefing.FindEntry(name, instanceID)
     for k in pairs(hints or {}) do if type(k) == "string" then mechanics[#mechanics + 1] = k end end
     table.sort(mechanics)
     if not learned and #mechanics == 0 then return entry, realName, where end
-    local merged, have, ids = { boss = entry and entry.boss, seen = learned, mechanics = mechanics }, {}, {}
+    local merged, have, ids = { boss = entry and entry.boss, immune = entry and entry.immune, seen = learned,
+        mechanics = mechanics }, {}, {}
     for _, s in ipairs(entry or {}) do
         merged[#merged + 1] = s
         have[tonumber(s:match("^(%d+)"))] = true

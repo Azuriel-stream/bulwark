@@ -71,12 +71,30 @@ function Abilities.Find(name, instanceID)
     return MK.MobAbilities[best][hits[best]], hits[best], best
 end
 
--- Parsed spells of an entry, in data order.
+-- Is the mob itself immune to interrupts? The spell data can't tell: Baron Rivendare's Shadow Bolts are ordinary
+-- kickable spells. entry.immune = "logs" (many kickable casts in logged runs, none ever interrupted) or "db" (the 1.12
+-- database's interrupt immunity). One interrupt seen on any of its casts (flag K, or learned in play) disproves it.
+-- Returns "logs", "db" or nil.
+local function MobImmune(entry, spells)
+    if not entry.immune then return nil end
+    for _, spell in ipairs(spells) do if spell.kicked then return nil end end
+    for _, rec in pairs(entry.seen or {}) do if rec.how == "kick" then return nil end end
+    return entry.immune
+end
+
+-- Parsed spells of an entry, in data order. On an interrupt-immune mob every cast is nokick (spell.immune = why).
 function Abilities.Spells(entry)
     local list = {}
-    for _, s in ipairs(entry or {}) do
+    if not entry then return list end
+    for _, s in ipairs(entry) do
         local spell = Abilities.ParseSpell(s)
         if spell then list[#list + 1] = spell end
+    end
+    local immune = MobImmune(entry, list)
+    if immune then
+        for _, spell in ipairs(list) do
+            if Abilities.Kickable(spell) then spell.nokick, spell.immune = true, immune end
+        end
     end
     return list
 end
@@ -110,6 +128,7 @@ function Abilities.Describe(spell)
     end
     if spell.kicked then parts[#parts + 1] = L["ABIL_KICKED"]
     elseif spell.unstoppable then parts[#parts + 1] = L["ABIL_UNSTOPPABLE"]
+    elseif spell.immune then parts[#parts + 1] = L["ABIL_IMMUNE"]
     elseif spell.nokick and Abilities.Interruptible(spell) then parts[#parts + 1] = L["ABIL_NO_KICK"]
     elseif Abilities.Interruptible(spell) then parts[#parts + 1] = L["ABIL_INTERRUPTIBLE"] end
     if spell.tremor then parts[#parts + 1] = L["ABIL_TREMOR"] end

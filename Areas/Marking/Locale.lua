@@ -216,6 +216,7 @@ L["ABIL_TRIG_wcl"] = ""
 L["ABIL_KICKED"] = "|cff66ff66interruptible|r (players were seen interrupting it)"
 L["ABIL_TRIG_seen"] = "seen in play"
 L["ABIL_NO_KICK"] = "|cffff9933can't be kicked|r (stuns stop it)"
+L["ABIL_IMMUNE"] = "|cffff9933can't be kicked|r"
 L["ABIL_UNSTOPPABLE"] = "|cffff9933can't be stopped|r (it hits everyone around as it starts)"
 L["ABIL_TREMOR"] = "Tremor Totem breaks it"
 

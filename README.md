@@ -152,6 +152,9 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
   has one, otherwise it's listed under *Can't interrupt* so the group knows it's coming; other such casts are left out.
   A cast that stuns everyone around the moment it starts (Landslide's Summon Shardlings in Maraudon) can't be stopped
   even by a stun: it's always a heads-up, never assigned.
+- **Mobs immune to interrupts** (Baron Rivendare) are treated the same way, whatever they cast. Bulwark knows them from
+  public logs (many kickable casts, not one interrupted) or, with too few logs, from the classic world database. If your
+  group ever does interrupt one, Bulwark goes back to briefing it.
 - **Fears, charms and sleeps:** with a shaman in the group (level 18+), they're told to drop **Tremor Totem**, and
   those casts need no interrupter (instant fears too, which nobody could kick). Without a shaman, they're handled like
   any other cast.
@@ -216,7 +219,8 @@ Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
   [cMaNGOS mangos-classic](https://github.com/cmangos/mangos-classic) boss scripts use (GPL-2).
 - Forever-only dungeons: what each mob cast, and which casts players interrupted, in public
   [Warcraft Logs](https://www.warcraftlogs.com) reports of completed runs (a few per dungeon), read through the Warcraft
-  Logs API. Only mob and spell data is kept. Entries are marked `wcl = true`, spells from it trigger `wcl`.
+  Logs API. Runs of the classic dungeons are used only to find mobs nobody can interrupt (`immune = "logs"`).
+  Only mob and spell data is kept. Entries are marked `wcl = true`, spells from it trigger `wcl`.
 - Seen in play: casts Bulwark's Briefing recorded in the author's own dungeon runs (which mob hit the group with which
   spell, and which casts the group interrupted), filling gaps the sources above miss. Only mob and spell data is kept.
   Spells from it trigger `seen`; mobs only known from it are marked `play = true`.
