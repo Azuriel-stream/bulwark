@@ -266,11 +266,12 @@ function Planner.Describe(entryOrRec)
     return MK.MobDB:Label(rec)
 end
 
--- "Humanoid", "Humanoid (data)" when it came from the offline instance data, "type ?"; plus CC immunities.
+-- "Humanoid", "Humanoid (data)" / "(name)" when it came from the offline data by body / by its learned name,
+-- "type ?"; plus boss (same sources) and CC immunities.
 function Planner.TypeText(rec)
     local text = rec.ctype or "type ?"
-    if rec.ctypeSource == "data" then text = text .. " (data)" end
-    if rec.tierSource == "data" then text = text .. ", boss (data)" end
+    if rec.ctypeSource == "data" or rec.ctypeSource == "name" then text = text .. " (" .. rec.ctypeSource .. ")" end
+    if rec.tierSource then text = text .. ", boss (" .. rec.tierSource .. ")" end
     if rec.immune and rec.immune ~= "" then text = text .. ", immune " .. rec.immune end
     return text
 end

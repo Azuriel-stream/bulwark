@@ -156,6 +156,7 @@ local function OnEcho(text)
     if GetTime() - entry.at > PENDING_TTL or MK.Plates.records[rec.token] ~= rec then return end   -- plate gone/reused
     if not name then return end
     rec.learnedName, rec.learnedIcon, rec.learnedEpoch = name, icon, entry.epoch
+    MK.Plates.Identify(rec)            -- its own type, immunities and boss flag instead of the body's
     Learn.Claim(rec, icon, entry.at)   -- the time it was asked: a mark change after that is newer
     MK:Debug("learn: %s = %s%s", rec.token, name, icon > 0 and (" (mark " .. icon .. ")") or "")
     MK:Fire("MOB_LEARNED", rec)
@@ -190,11 +191,12 @@ function Learn.DataByName(instanceID, name)
 end
 
 -- One meter row -> AdoptName arguments: the signatures of every body the name uses, the rules' priority, a level.
--- classification ("elite", "normal", ...) is readable; the data's boss flag wins.
+-- classification ("elite", "normal", ...) is readable; the data's boss flag wins (either data file).
 function Learn.FromMeterRow(instanceID, name, classification)
     local rows = Learn.DataByName(instanceID, name)
     local first = rows[1]
-    local tier = (first and first.boss) and "boss" or classification or "normal"
+    local facts = MK.Plates.FactsByName(instanceID, name)
+    local tier = (facts and facts.boss) and "boss" or classification or "normal"
     local sigs = {}
     for _, d in ipairs(rows) do table.insert(sigs, MK.Rules.Signature(nil, tier, d.power, d.model)) end
     local prio = MK.Rules.RoleTierPrio(MK.Rules.RoleFromPower(first and first.power), tier)

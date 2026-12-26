@@ -216,7 +216,8 @@ function MobDB:RecordVisible()
     local zone, added = nil, 0
     for _, rec in pairs(Plates.records) do
         if rec.hostile and not rec.player and not rec.dead and rec.markable and rec.ctype ~= "Critter"
-            and (rec.name or rec.model) then
+            and (rec.name or rec.model)
+            and rec.tierSource ~= "name" then   -- a boss known by name has its name entry; its body belongs to trash
             zone = zone or MK:GetZoneMobs(Plates.zone)
             local list, key = zone.sigs, rec.sig
             if rec.name then list, key = zone.names, rec.name end
@@ -240,7 +241,7 @@ end
 -- Real names in instances (Learn.lua: the %t echo when you target a mob, the damage meter after a pull).
 -- A name entry is added only when the zone has none for that name. Its settings are copied from the body
 -- (signature) entry the mob matched, so your tuning carries over; with no body entry it gets the rules' default,
--- but only while recording is on. Existing entries are never changed or deleted: body entries stay as the fallback
+-- but only while recording is on. A boss that looks like trash doesn't copy the trash entry: its signature says boss. Existing entries are never changed or deleted: body entries stay as the fallback
 -- for mobs whose name isn't known yet (not targeted this visit), and they still cover the other mobs sharing the body.
 -- =========================================================================
 local INHERIT = { "type", "prio", "icon", "class" }   -- not the note (a label for the body) or the levels
@@ -290,8 +291,90 @@ local function OnLearned(rec)
         Rules.RoleTierPrio(Rules.RoleFromPower(rec.power), rec.tier), rec.level)
 end
 
+-- =========================================================================
+-- One time (2026-12-26): bosses recorded before their name counted got the priority of the trash sharing their body. Raise
+-- those still at that default to boss priority. "Default" = what the rules gave the mob without the boss flag, from its
+-- class and rank in the data (unknown for Forever dungeons: any trash default counts). Two defaults don't follow the
+-- data: a caster recorded from the damage meter got the melee one (no power type there), and a rare that took over a
+-- plain elite's body entry got the elite one. An entry with another priority, or not of type Tank, looks tuned by the
+-- player and stays.
+-- =========================================================================
+local RANK_TIER = { [0] = "normal", [1] = "elite", [2] = "rareelite", [3] = "elite", [4] = "rare" }
+local CASTER_CLASS = { [2] = true, [8] = true }
+
+-- The instance of a zone's entries: remembered, else by the instance's name (zones recorded in Forever dungeons).
+local function ZoneInstance(zone, data)
+    if data.instanceID then return data.instanceID end
+    for id, name in pairs(MK.MobAbilityInstances or {}) do
+        if name == zone then return id end
+    end
+    return nil
+end
+
+local function IsTrashDefault(name, instanceID, prio)
+    local entry, _, where = MK.Abilities.Find(name, instanceID)
+    if where ~= instanceID then entry = nil end
+    local known = entry and entry.cls and entry.cls > 0
+    local roles = known and not CASTER_CLASS[entry.cls] and { "MELEE" } or { "CASTER", "MELEE" }
+    local tiers = known and { RANK_TIER[entry.rank] or "elite", "elite" } or { "normal", "elite", "rare" }
+    for _, role in ipairs(roles) do
+        for _, tier in ipairs(tiers) do
+            if Rules.RoleTierPrio(role, tier) == prio then return true end
+        end
+    end
+    return false
+end
+
+-- Returns raised, kept: { [zone] = { [name] = its old priority } } and their counts.
+function MobDB.RaiseBosses(mobs)
+    local raised, kept, nRaised, nKept = {}, {}, 0, 0
+    for zone, data in pairs(mobs) do
+        local id = ZoneInstance(zone, data)
+        for name, entry in pairs(id and data.names or {}) do
+            local facts = MK.Plates.FactsByName(id, name)
+            local prio = tonumber(entry.prio)
+            if facts and facts.boss and prio ~= 1 then
+                if entry.type == "TANK" and prio and IsTrashDefault(name, id, prio) then
+                    raised[zone] = raised[zone] or {}
+                    raised[zone][name], nRaised = prio, nRaised + 1
+                    entry.prio = 1
+                else
+                    kept[zone] = kept[zone] or {}
+                    kept[zone][name], nKept = prio or 0, nKept + 1
+                end
+            end
+        end
+    end
+    return raised, kept, nRaised, nKept
+end
+
+-- One line per zone, zones and names A-Z: "  Uldaman: Ironaya (4), Olaf (4)" (the number = the priority it had).
+local function PrintBosses(list)
+    local zones = {}
+    for zone in pairs(list) do table.insert(zones, zone) end
+    table.sort(zones)
+    for _, zone in ipairs(zones) do
+        local names = {}
+        for name, prio in pairs(list[zone]) do table.insert(names, string.format("%s (%d)", name, prio)) end
+        table.sort(names)
+        print("  |cffffd160" .. zone .. ":|r " .. table.concat(names, ", "))
+    end
+end
+
+local function RaiseBossesOnce()
+    if MK.db.bossPrioRaised then return end
+    local raised, kept, nRaised, nKept = MobDB.RaiseBosses(MK.db.mobs)
+    MK.db.bossPrioRaised = raised   -- the old priorities, in case they're wanted back
+    if nRaised + nKept == 0 then return end
+    C_Timer.After(6, function()
+        if nRaised > 0 then MK:Print(L["BOSSES_RAISED"], nRaised); PrintBosses(raised) end
+        if nKept > 0 then MK:Print(L["BOSSES_KEPT"]); PrintBosses(kept) end
+    end)
+end
+
 function MobDB:OnInitialize()
     MobDB.MigrateTypes(MK.db.mobs)
+    RaiseBossesOnce()
     local merged = MobDB:MigrateModelSigs()
     if #merged > 0 then
         C_Timer.After(5, function() MK:Print(L["MOBS_MERGED"], table.concat(merged, ", ")) end)

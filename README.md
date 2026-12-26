@@ -116,7 +116,9 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   character.
 - **Mob names in dungeons:** the game hides mob names and marks from addons inside dungeons. When you target a mob,
   Bulwark sends you a hidden whisper with `%t`; the game fills in the mob's name and mark, so Bulwark learns them.
-  You never see these whispers. Tab through a pack before announcing. Not during boss fights (the game blocks it).
+  You normally don't see these whispers (one can show up if a boss fight starts just as it's sent). Tab through a
+  pack before announcing. Not during boss fights (the game blocks it). The name also tells Bulwark which mob is a
+  boss (killed first, never crowd-controlled), its creature type and what it's immune to.
   After each fight, the game's damage meter also tells Bulwark which mobs you fought. Marks other players put on
   are learned the same way: the announcement names those mobs too, `/bwk mark plan` shows who wears an icon, and an
   icon on a mob Bulwark saw die is reused even when its corpse is out of range.

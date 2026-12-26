@@ -37,6 +37,31 @@ end
 -- CC immunities and names. A readable UnitCreatureType (open world) always wins. A dungeon boss (every matching NPC
 -- completes an encounter) gets tier "boss": killed first, never CC'd, and its own signature instead of sharing the
 -- trash entry of its body (Oggleflint vs Ragefire Trogg). Recomputes the signatures.
+-- A learned name (Learn.lua) beats the body: it picks that mob's own type, immunities and boss flag, where the body
+-- alone only gives what every mob sharing it agrees on.
+
+-- What the offline data knows about a mob by its exact name in an instance: { boss, ctype, immune }, or nil.
+-- ctype/immune = nil when only Data/MobAbilities.lua has it (Forever dungeons: boss flag only). A name with several
+-- bodies uses the rows of `model` if there are any.
+function Plates.FactsByName(instanceID, name, model)
+    if not instanceID or type(name) ~= "string" or name == "" then return nil end
+    local rows, sameBody = {}, {}
+    for m, variants in pairs(MK.InstanceMobs and MK.InstanceMobs[instanceID] or {}) do
+        for _, v in ipairs(variants) do
+            local row = Rules.ParseVariant(v)
+            if row and row.name == name then
+                table.insert(rows, v)
+                if m == model then table.insert(sameBody, v) end
+            end
+        end
+    end
+    local id = Rules.IdentifyFromData(#sameBody > 0 and sameBody or rows)
+    local entry, _, where = MK.Abilities.Find(name, instanceID)
+    if where ~= instanceID then entry = nil end   -- the same name in another dungeon says nothing here
+    if not id and not entry then return nil end
+    return { boss = (id and id.boss) or (entry and entry.boss) or false, ctype = id and id.ctype, immune = id and id.immune }
+end
+
 function Plates.Identify(rec)
     rec.ctype, rec.ctypeSource = rec.unitType, rec.unitType and "unit" or nil
     rec.tier, rec.tierSource = rec.unitTier, nil
@@ -49,6 +74,14 @@ function Plates.Identify(rec)
         if #id.names == 1 then rec.dataName = id.names[1] end
         if not rec.ctype and id.ctype then rec.ctype, rec.ctypeSource = id.ctype, "data" end
         if id.boss and rec.tier ~= "boss" then rec.tier, rec.tierSource = "boss", "data" end
+    end
+    local facts = rec.learnedName and Plates.FactsByName(Plates.instanceID, rec.learnedName, rec.model)
+    if facts then
+        rec.immune = facts.immune or rec.immune
+        if not rec.unitType and facts.ctype then rec.ctype, rec.ctypeSource = facts.ctype, "name" end
+        if rec.unitTier ~= "boss" then
+            rec.tier, rec.tierSource = facts.boss and "boss" or rec.unitTier, facts.boss and "name" or nil
+        end
     end
     rec.sigBase = Rules.Signature(rec.level, rec.tier, rec.power)
     rec.sig = Rules.Signature(rec.level, rec.tier, rec.power, rec.model)
