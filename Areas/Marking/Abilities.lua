@@ -14,9 +14,11 @@ local L, Utils = MK.L, MK.Utils
 -- Flags: C channelled, A area, K players interrupted it in Warcraft Logs runs (Forever dungeons), N kicks fail on it
 -- (the game's data: no silence prevention type; a stun or a kill still stops it), F fear, charm or sleep (a shaman's
 -- Tremor Totem removes it), U unstoppable: an instant channel that stuns, fears or confuses everyone around it as it
--- starts (Landslide's Summon Shardlings), so neither a kick nor a stun from those it hits can stop it (implies nokick).
+-- starts (Landslide's Summon Shardlings), or a cast under the mob's own immunity shield (Anvilrage Officer's Holy Light):
+-- neither a kick nor a stun stops it (implies nokick). H any hit ends the channel (Rebuild): nobody needs to interrupt it.
 -- 1-4 = its debuff can be removed from players (magic, curse, disease, poison: the game's dispel types), D = worth telling
 -- the group to remove it (loss of control over 5 s, or groups often remove it in logged runs).
+local QUICK_CAST = 1000    -- ms: a kick-proof cast shorter than this is over before anyone can stun (Hooked Net, 0.5 s)
 local DISPEL_TYPE = { ["1"] = "Magic", ["2"] = "Curse", ["3"] = "Disease", ["4"] = "Poison" }
 
 function Abilities.ParseSpell(s)
@@ -25,13 +27,15 @@ function Abilities.ParseSpell(s)
     id = tonumber(id)
     if not id then return nil end
     flags = flags or ""
+    local ms = tonumber(cast) or 0
+    local quick = flags:find("N", 1, true) ~= nil and ms > 0 and ms < QUICK_CAST
     return {
-        id = id, kind = kind or "other", cast = tonumber(cast) or 0, trigger = trigger or "",
+        id = id, kind = kind or "other", cast = ms, trigger = trigger or "",
         rmin = tonumber(rmin) or 0, rmax = tonumber(rmax) or 0,
         channel = flags:find("C", 1, true) ~= nil, area = flags:find("A", 1, true) ~= nil,
         kicked = flags:find("K", 1, true) ~= nil,
         nokick = flags:find("N", 1, true) ~= nil or flags:find("U", 1, true) ~= nil,
-        unstoppable = flags:find("U", 1, true) ~= nil,
+        unstoppable = quick or flags:find("U", 1, true) ~= nil, quick = quick, anyhit = flags:find("H", 1, true) ~= nil,
         dispel = DISPEL_TYPE[flags:match("[1-4]")], worthDispel = flags:find("D", 1, true) ~= nil,
         tremor = flags:find("F", 1, true) ~= nil, arg = tonumber(arg),
     }
@@ -47,10 +51,11 @@ function Abilities.Kickable(spell)
     return Abilities.Interruptible(spell) and not spell.nokick
 end
 
--- Can anyone stop it at all: a kick or a stun works on it. False for instants and curated mechanics too.
+-- Is it worth giving to someone: a kick or a stun works on it. False for instants and curated mechanics too, and for a
+-- channel any hit ends (flag H).
 -- (kind "cast" = interrupted in play, cast time unknown.)
 function Abilities.Stoppable(spell)
-    if not (Abilities.Interruptible(spell) or spell.kind == "cast") or spell.unstoppable then return false end
+    if not (Abilities.Interruptible(spell) or spell.kind == "cast") or spell.unstoppable or spell.anyhit then return false end
     return not (spell.nokick and spell.nostun)
 end
 
@@ -142,7 +147,8 @@ function Abilities.Describe(spell)
         parts[#parts + 1] = spell.rmin == spell.rmax and string.format(L["ABIL_EVERY"], spell.rmax)
             or string.format(L["ABIL_EVERY_RANGE"], spell.rmin, spell.rmax)
     end
-    if spell.kicked then parts[#parts + 1] = L["ABIL_KICKED"]
+    if spell.anyhit then parts[#parts + 1] = L["ABIL_ANY_HIT"]
+    elseif spell.kicked then parts[#parts + 1] = L["ABIL_KICKED"]
     elseif spell.unstoppable then parts[#parts + 1] = L["ABIL_UNSTOPPABLE"]
     elseif spell.nokick and spell.nostun and Abilities.Interruptible(spell) then parts[#parts + 1] = L["ABIL_NO_KICK_STUN"]
     elseif spell.immune then parts[#parts + 1] = L["ABIL_IMMUNE"]

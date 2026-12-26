@@ -40,6 +40,8 @@ function Briefing.DefaultPriority(spell)
     if spell.kind == "cast" then return "should" end   -- seen interrupted in play, kind unknown: worth a kick
     -- Instant fear, charm or sleep (flag F): nothing to kick, but a shaman's Tremor Totem breaks it (Assign).
     if not Abilities.Interruptible(spell) then return debuff or (spell.tremor and "info") or "ignore" end
+    -- Any hit ends it, or over before anyone can react (a 0.5 s net): nothing to tell the group.
+    if spell.anyhit or spell.quick then return debuff or "ignore" end
     -- Can't be kicked (flag N, or an interrupt-immune mob): a heal or crowd control still matters: a stun stops it, else its
     -- debuff is removed or the group is warned. "Kick it when free" means nothing for the rest.
     if spell.kind == "heal" or spell.kind == "cc" then
@@ -271,9 +273,9 @@ end
 
 -- The must casts of a mob that this interrupt stops: a stun stops any cast unless the mob is immune to stuns, a kick
 -- only kickable ones (no flag N).
--- Nothing stops an unstoppable one (flag U: it stuns everyone around as it starts): it stays a heads-up.
+-- Nothing stops an unstoppable one (flag U): it stays a heads-up. A channel any hit ends (flag H) needs nobody.
 local function Stops(kit, spell)
-    if spell.unstoppable then return false end
+    if spell.unstoppable or spell.anyhit then return false end
     if kit.kind == "stun" then return not spell.nostun end
     return not spell.nokick
 end
@@ -874,7 +876,8 @@ function Briefing.Preview()
         for _, item in ipairs(mob.spells) do
             local tags = {}
             if item.source ~= "data" then tags[#tags + 1] = L["BRIEF_SRC_" .. item.source] end
-            if item.spell.unstoppable then tags[#tags + 1] = L["BRIEF_UNSTOPPABLE_MARK"]
+            if item.spell.anyhit then tags[#tags + 1] = L["BRIEF_ANY_HIT_MARK"]
+            elseif item.spell.unstoppable then tags[#tags + 1] = L["BRIEF_UNSTOPPABLE_MARK"]
             elseif item.spell.nokick and item.spell.nostun then tags[#tags + 1] = L["BRIEF_NO_KICK_STUN_MARK"]
             elseif item.spell.nokick then tags[#tags + 1] = L["BRIEF_NO_KICK_MARK"] end
             if item.totem then tags[#tags + 1] = L["BRIEF_TREMOR_MARK"] end

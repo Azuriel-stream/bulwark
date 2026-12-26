@@ -159,9 +159,11 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
 - **Casts kicks can't stop** (the game's own spell data says so): a heal or crowd control goes to a stun if someone
   has one, otherwise it's listed under *Can't interrupt* so the group knows it's coming; other such casts are left out.
   A cast that stuns everyone around the moment it starts (Landslide's Summon Shardlings in Maraudon) can't be stopped
-  even by a stun: it's always a heads-up, never assigned.
+  even by a stun: it's always a heads-up, never assigned. The same goes for a heal cast under the mob's own immunity shield
+  (Anvilrage Officer). Nets thrown in half a second (Hooked Net) are left out: nobody can react in time.
+- **Channels any hit ends** (Rebuild, Mend Dragon) are left out too: just hit the mob.
 - **Mobs immune to interrupts** (Baron Rivendare) are treated the same way, whatever they cast. Bulwark knows them from
-  public logs (many kickable casts, not one interrupted) or, with too few logs, from the classic world database. If your
+  public logs (many kickable casts, not one interrupted, or kicks that landed and never worked) or, with too few logs, from the classic world database. If your
   group ever does interrupt one, Bulwark goes back to briefing it.
 - **Mobs immune to stuns** never get a stun assigned. Where public logs tell, the Briefing
   page and `/bwk mark abilities` say *stunnable* or *immune to stuns* next to the mob.
