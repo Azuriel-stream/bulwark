@@ -79,7 +79,9 @@ function MK:Set(key, value)
 end
 
 -- Learned mobs for one zone (created on demand).
+-- A zone's saved mobs, created on first use. "" (zone not known yet) gets a table that isn't saved.
 function MK:GetZoneMobs(zone)
+    if zone == "" then return { names = {}, sigs = {} } end
     local all = MK.db.mobs
     if not all[zone] then all[zone] = { names = {}, sigs = {} } end
     return all[zone]

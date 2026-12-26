@@ -145,8 +145,9 @@ local function Changed()
 end
 
 -- Learn a unit: by name where readable, by signature otherwise. Default priority from the rules (power x tier).
--- Returns the stored entry and a label, or nil if the unit isn't an attackable mob.
+-- Returns the stored entry and a label, or nil if the unit isn't an attackable mob (or the zone isn't known yet).
 function MobDB:Learn(unit, entry)
+    if MK.Plates.zone == "" then return nil end
     local ok, canAttack = pcall(UnitCanAttack, "player", unit)
     if not UnitExists(unit) or not ok or MK.Utils.IsSecret(canAttack) or canAttack ~= true then return nil end
     local rec = MK.Plates:RecordFor(unit) or MK.Plates:Read(unit, {})
@@ -212,7 +213,7 @@ end
 -- Nothing is overwritten. One chat line per new entry. Returns the number recorded.
 function MobDB:RecordVisible()
     local Plates = MK.Plates
-    if not MK:Get("record") or not Plates.inInstance or InCombatLockdown() then return 0 end
+    if not MK:Get("record") or not Plates.inInstance or Plates.zone == "" or InCombatLockdown() then return 0 end
     local zone, added = nil, 0
     for _, rec in pairs(Plates.records) do
         if rec.hostile and not rec.player and not rec.dead and rec.markable and rec.ctype ~= "Critter"
@@ -255,7 +256,8 @@ end
 -- name uses: 138 of 976 names have more than one, e.g. male and female models); the first with an entry is copied.
 -- defaultPrio: rules' priority if nothing to copy. Returns the new entry, or nil if nothing was added.
 function MobDB:AdoptName(name, sigs, defaultPrio, level)
-    if type(name) ~= "string" or name == "" or MobDB.IsUnknownName(name) or not MK.Plates.inInstance then return nil end
+    if type(name) ~= "string" or name == "" or MobDB.IsUnknownName(name) or not MK.Plates.inInstance
+        or MK.Plates.zone == "" then return nil end
     local zone = MK:GetZoneMobs(MK.Plates.zone)
     if zone.names[name] then return nil end
     local bodyKey
@@ -429,6 +431,7 @@ local function DropSlurredOnce()
 end
 
 function MobDB:OnInitialize()
+    MK.db.mobs[""] = nil     -- mobs saved while the zone name was empty (until 2026-12-26); never belonged anywhere
     MobDB.MigrateTypes(MK.db.mobs)
     DropSlurredOnce()
     RaiseBossesOnce()

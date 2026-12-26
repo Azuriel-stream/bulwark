@@ -53,6 +53,7 @@ L["SELECT_CLEARED"] = "Pack selection cleared."
 
 L["LEARN_USAGE"] = "Usage: /bwk mark learn <1-9|ignore|cc> [icon 1-8 | cc class]  (hover or target the mob)"
 L["LEARN_NO_UNIT"] = "Hover or target a hostile mob first."
+L["ZONE_UNKNOWN"] = "The game hasn't given this zone's name yet. Try again in a few seconds."
 L["LEARN_SAVED"] = "Learned %s: %s"
 L["LEARN_FORGOT"] = "Forgot %s."
 L["LEARN_NOT_FOUND"] = "Nothing learned for %s."

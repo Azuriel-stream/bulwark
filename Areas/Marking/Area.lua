@@ -284,6 +284,7 @@ mobsPage = NS:AddPage(area.key, {
 
         local by = -34 - (MOB_ROWS * MOB_ROW_H + 50) - 10
         local learn = Kit.Button(parent, L["BTN_LEARN_TARGET"], 130, function()
+            if MK.Plates.zone == "" then MK:Print(L["ZONE_UNKNOWN"]) return end
             local _, label = MK.MobDB:Learn("target")
             if label then MK:Print(L["LEARN_SAVED"], label, L["TYPE_TANK"]) else MK:Print(L["LEARN_NO_UNIT"]) end
             page.zone = MK.Plates.zone
@@ -767,6 +768,7 @@ local function Learn(arg1, arg2)
         return
     end
     if entry.icon and (entry.icon < 1 or entry.icon > 8) then entry.icon = nil end
+    if MK.Plates.zone == "" then MK:Print(L["ZONE_UNKNOWN"]) return end
     for _, unit in ipairs(LEARN_UNITS) do
         local saved, label = MK.MobDB:Learn(unit, entry)
         if saved then

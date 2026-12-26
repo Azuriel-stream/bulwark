@@ -34,13 +34,16 @@ FT:Define{
 -- Briefing.ReadMeter: a summon's hit credited to the creature, not its owner (session 54 fix).
 FT:Define{ id = "bwk-summon-credit", kind = "auto", title = "Briefing: summon credited" }
 
--- Any boss: errors during the fight, threat and chat lockdown readings.
+-- Any boss: errors during the fight, threat and chat lockdown readings. Rev 2 stays open until a fight gives the boss1
+-- threat reading (rev 1 finished on the first boss, without one); 10 fights without boss1 = it doesn't exist, recorded too.
+local NO_BOSS1_FIGHTS = 10
 FT:Define{
-    id = "boss-fight", kind = "auto", title = "Boss fight: errors, threat, chat",
+    id = "boss-fight", rev = 2, kind = "auto", title = "Boss fight: errors, threat, chat",
     inCombat = true,
     events = {
         ENCOUNTER_START = function(d, st, id, name, difficulty, size)
             st.inFight, st.since = true, FT.Now()
+            wipe(d)
             d.encounter = { id = id, name = name, difficulty = difficulty, size = size }
         end,
         ENCOUNTER_END = function(d, st, _, _, _, _, success)
@@ -48,15 +51,24 @@ FT:Define{
             st.inFight = false
             d.success = success
             d.newErrors = FT.ErrorsSince(st.since)
-            return #d.newErrors > 0 and "fail" or "auto"
+            if #d.newErrors > 0 then return "fail" end
+            if d.threat then return "auto" end
+            local p = FT:Progress("boss-fight")
+            p.withoutBoss1 = (p.withoutBoss1 or 0) + 1
+            d.withoutBoss1 = p.withoutBoss1
+            return p.withoutBoss1 >= NO_BOSS1_FIGHTS and "auto" or nil
         end,
     },
-    when = function(d, st) return st.inFight and not d.threat and UnitExists("boss1") end,
+    when = function(d, st) return st.inFight and not (d.threat and d.chatLockdown) end,
     probe = function(d)
-        d.threat = { pcall(UnitDetailedThreatSituation, "player", "boss1") }
-        d.threatStatus = { pcall(UnitThreatSituation, "player", "boss1") }
-        d.chatLockdown = { pcall(C_ChatInfo.InChatMessagingLockdown) }
-        d.restrictions = Utils.ActiveRestrictions()
+        if not d.chatLockdown then
+            d.chatLockdown = { pcall(C_ChatInfo.InChatMessagingLockdown) }
+            d.restrictions = Utils.ActiveRestrictions()
+        end
+        if not d.threat and UnitExists("boss1") then
+            d.threat = { pcall(UnitDetailedThreatSituation, "player", "boss1") }
+            d.threatStatus = { pcall(UnitThreatSituation, "player", "boss1") }
+        end
     end,
 }
 
@@ -75,7 +87,7 @@ FT:Define{
 }
 
 -- Consumables (session 76; kb/addons/Bulwark.md "Field tests for the consumables"). The open world, dungeon, drink tile,
--- drink click and drink + food checks passed [in-game 2026-12-23..25]; a raid and the Stamina scroll are left.
+-- drink click, drink + food and drink + Stamina scroll checks passed [in-game 2026-12-23..26]; a raid is left.
 
 -- Plans the tiles as if `overrides` were your settings and nothing gated consumables (solo, resting), without touching
 -- the screen; your settings are put back. Returns the planned tiles by tileKey, or nil when auras can't be read now.
@@ -125,48 +137,6 @@ local function WhereTest(def, place)
     return def
 end
 FT:Define(WhereTest({ id = "bwk-where-raid", title = "Audit: food / weapon buff where, raid" }, "raid"))
-
-local function DrinkSet() return Utils.ToSet(NS.AuditScanner.DrinkSpells()) end   -- every class's
-
--- Stacking, from every aura scan: a drink's buff and `others` both up for 2 s = pass (they stack); one of them arriving as
--- the other, not about to run out, disappears = fail (it's replaced; d.lost says which). `counts` = the others that prove
--- stacking (Stamina ones); the rest are only noted.
-local function StackTest(def, others, counts)
-    def.kind = "auto"
-    def.onSaw = function(d, st, helpful)
-        local drinks, now = DrinkSet(), GetTime()
-        local cur = { at = now }
-        for _, a in ipairs(helpful) do
-            local slot = drinks[a.spellId] and "drink" or others[a.spellId] and "other"
-            if slot then cur[slot] = { id = a.spellId, name = a.name, expires = a.expirationTime or 0 } end
-        end
-        local prev = st.prev
-        st.prev = cur
-        if cur.drink and cur.other then
-            d.both = { drink = cur.drink.id, other = cur.other.id, otherName = cur.other.name }
-            if not counts[cur.other.id] then st.bothSince = nil return end
-            st.bothSince = st.bothSince or now
-            return now - st.bothSince >= 2 and "pass" or nil
-        end
-        st.bothSince = nil
-        if not prev or now - prev.at > 10 then return end    -- a fight or a loading screen in between proves nothing
-        local function Replaced(new, old)
-            return cur[new] and not prev[new] and prev[old] and not cur[old]
-                and (prev[old].expires == 0 or prev[old].expires > now + 5)
-        end
-        for new, old in pairs({ drink = "other", other = "drink" }) do
-            if Replaced(new, old) then
-                d.lost = { lost = prev[old].id, lostName = prev[old].name, replacedBy = cur[new].id }
-                return "fail"
-            end
-        end
-    end
-    return def
-end
-
-local STAMINA_SCROLLS = Utils.ToSet({ 12178, 8101, 8100, 8099 })
-FT:Define(StackTest({ id = "bwk-drinks-scroll", title = "Audit: does a drink stack with a Scroll of Stamina?" },
-    STAMINA_SCROLLS, STAMINA_SCROLLS))
 
 -- mana-secret-probe recorded [in-game 2026-12-05, Dire Maul]: all 4 party members' mana secret (power, max, percent),
 -- C_Secrets.ShouldUnitPowerBeSecret = true for each; the healer's group role read HEALER. Retired.

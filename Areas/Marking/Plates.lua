@@ -8,7 +8,7 @@ local Utils, Rules = MK.Utils, MK.Rules
 
 Plates.records = {}    -- [token] = record (see Read)
 Plates.selected = {}   -- [token] = hover order (1, 2, ...): Shift-hover pack selection
-Plates.zone = ""
+Plates.zone = ""         -- "" = not known yet: nothing is saved (MK:GetZoneMobs), RefreshZone asks again
 Plates.inInstance = false
 
 local seq = 0
@@ -236,13 +236,33 @@ function Plates:GetCandidates()
     return list, skipped
 end
 
+-- The zone name can lag behind a loading screen: "" after a reconnect inside a dungeon, or still the zone outside just
+-- after walking in (both seen in saved data: mobs filed under "" and under "Eastern Plaguelands" from Stratholme). Both
+-- count as unknown and are asked again every second; an instance that really has the outside name is believed after 10 s.
+-- GetInstanceInfo's name is no stand-in: "Sunken Temple" there is "The Temple of Atal'Hakkar" here.
+local ZONE_RETRY, ZONE_SETTLE = 1, 10
+local enteredAt, outsideZone, zoneTimer = 0, nil, nil
+
 local function RefreshZone()
-    Plates.zone = GetRealZoneText() or ""
+    local before, zone = Plates.zone, GetRealZoneText() or ""
     Plates.inInstance = IsInInstance() == true
+    if not Plates.inInstance then
+        if zone ~= "" then outsideZone = zone end
+    elseif zone == outsideZone and GetTime() - enteredAt < ZONE_SETTLE then
+        zone = ""
+    end
+    Plates.zone = zone
+    if zone == "" and not zoneTimer then
+        zoneTimer = C_Timer.NewTimer(ZONE_RETRY, function()
+            zoneTimer = nil
+            RefreshZone()
+        end)
+    end
     -- The instance's map ID keys Data/InstanceMobs.lua (8th return; no secret annotation in the docs).
     local ok, instanceID = pcall(function() return select(8, GetInstanceInfo()) end)
     Plates.instanceID = ok and Utils.Safe(instanceID, "number", nil) or nil
     if MK.MobDB then MK.MobDB.RememberInstance() end
+    if zone ~= before then Changed() end     -- the plan and the recorder use the zone's entries
 end
 
 local function RereadAll()
@@ -297,6 +317,7 @@ frame:SetScript("OnEvent", function(_, event, unit)
         RereadAll()
         Changed()
     elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
+        if event == "PLAYER_ENTERING_WORLD" then enteredAt = GetTime() end
         RefreshZone()
         wipe(Plates.selected)
         Changed()
@@ -386,6 +407,10 @@ function Plates:OnDisable()
     if rangeTicker then
         rangeTicker:Cancel()
         rangeTicker = nil
+    end
+    if zoneTimer then
+        zoneTimer:Cancel()
+        zoneTimer = nil
     end
     wipe(Plates.records)
     wipe(Plates.selected)

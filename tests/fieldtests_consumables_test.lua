@@ -1,6 +1,5 @@
--- Field tests left from the consumables work (session 76): "where" in a raid, a drink with a Scroll of Stamina.
+-- Field tests left from the consumables work (session 76): "where" in a raid.
 local H = require("audit_helpers")
-local RUM_BUFF, STA_SCROLL, STA_FOOD = 25804, 12178, 19710
 
 return function(_, t)
     local function world(setup)
@@ -18,8 +17,6 @@ return function(_, t)
         local r = s.env.BulwarkDB.fieldTests.results[id]
         return r and r.status, r and r.data
     end
-    local function up(s, id, left) return H.Aura(id, "buff " .. id, { expirationTime = s.now + (left or 800), duration = 900 }) end
-    local function auras(s, list) s.units.player.auras = list; H.Rescan(s); s:Advance(4) end
 
     ------------------------------------------------------------------ where: recorded in a raid, settings untouched
     local s, place = world(function(s) s.group = "none" end)
@@ -43,36 +40,5 @@ return function(_, t)
     t.eq(st, "fail", "no tile planned where there should be one: fail")
     t.ok(#data.wrong == 2 and data.wrong[1]:find("raids", 1, true), "names the choices")
 
-    ------------------------------------------------------------------ stacking
-    local k = world()
-    auras(k, { up(k, STA_FOOD), up(k, RUM_BUFF) }); H.Rescan(k)
-    t.eq(status(k, "bwk-drinks-scroll"), nil, "food and rum: no scroll used yet")
-    auras(k, { up(k, STA_SCROLL), up(k, RUM_BUFF) }); H.Rescan(k)
-    t.eq(status(k, "bwk-drinks-scroll"), "pass", "scroll and rum both up: they stack")
-    -- The rum removes the scroll
-    local n = world()
-    auras(n, { up(n, STA_SCROLL) })
-    auras(n, { up(n, RUM_BUFF) })
-    st, data = status(n, "bwk-drinks-scroll")
-    t.eq(st, "fail", "scroll gone as the rum arrives: replaced")
-    t.eq(data.lost.lost, STA_SCROLL, "says what was lost")
-    -- The other way round: the scroll removes the rum
-    local r = world()
-    auras(r, { up(r, RUM_BUFF) })
-    auras(r, { up(r, STA_SCROLL) })
-    st, data = status(r, "bwk-drinks-scroll")
-    t.ok(st == "fail" and data.lost.lost == RUM_BUFF, "rum gone as the scroll arrives: replaced")
-    -- Not proof: it was about to run out, or a long gap in between
-    local e = world()
-    auras(e, { up(e, STA_SCROLL, 6) })
-    auras(e, { up(e, RUM_BUFF) })
-    t.eq(status(e, "bwk-drinks-scroll"), nil, "scroll ran out by itself: nothing recorded")
-    auras(e, {})
-    auras(e, { up(e, STA_SCROLL) })
-    e:EnterCombat(); e:Advance(60)
-    e.units.player.auras = { up(e, RUM_BUFF) }
-    e:LeaveCombat(); e:Advance(4)
-    t.eq(status(e, "bwk-drinks-scroll"), nil, "swapped during a fight: nothing recorded")
-
-    for _, x in ipairs({ s, b, k, n, r, e }) do t.eq(#x.errors, 0, "no errors") end
+    for _, x in ipairs({ s, b }) do t.eq(#x.errors, 0, "no errors") end
 end

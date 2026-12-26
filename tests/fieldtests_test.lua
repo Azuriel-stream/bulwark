@@ -145,6 +145,36 @@ return function(sim, t)
     g:Slash("/bwk tests reset zz-announce")
     t.eq(results(g)["zz-announce"], nil, "reset clears the result")
 
+    ------------------------------------------------------------------ boss fight without boss1: stays open, 10 = no boss1
+    local function Fight(x, name)
+        x:Fire("ENCOUNTER_START", 9001, name, 1, 5)
+        x:EnterCombat(); x:Advance(4); x:LeaveCombat()
+        x:Fire("ENCOUNTER_END", 9001, name, 1, 5, 1, {})
+    end
+    local b = t.fresh(function(s)
+        H.Party(s)
+        s.env.BulwarkDB = { fieldTests = { on = true, progress = {}, results = {
+            ["boss-fight"] = { status = "auto", title = "old", data = {} } } } }     -- rev 1, finished without a reading
+    end)
+    for i = 1, 9 do Fight(b, "Boss " .. i) end
+    t.eq(results(b)["boss-fight"].rev, nil, "9 bosses without boss1: still the old result")
+    t.eq(b.env.BulwarkDB.fieldTests.progress["boss-fight"].withoutBoss1, 9, "counted, kept across sessions")
+    b.env.C_ChatInfo.InChatMessagingLockdown = function() return "10th" end
+    Fight(b, "Boss 10")
+    local none = results(b)["boss-fight"]
+    t.eq(none.rev, 2, "the 10th settles it")
+    t.eq(none.data.withoutBoss1, 10, "10 fights without boss1")
+    t.eq(none.data.encounter.name, "Boss 10", "only the last fight's data")
+    t.ok(type(none.data.chatLockdown) == "table" and none.data.threat == nil, "chat lockdown read without boss1")
+    t.eq(none.data.chatLockdown[2], "10th", "and read again in every fight")
+    t.eq(#b.errors, 0, "no errors")
+    -- an error during a fight is a fail at once, boss1 or not
+    local f = t.fresh(function(s) H.Party(s) end)
+    f:Slash("/bwk tests on")
+    f.env.BulwarkDB.errors[1] = { msg = "Bulwark/x.lua:1: boom", last = "2999-01-01 00:00:00" }
+    Fight(f, "Boss")
+    t.eq(results(f)["boss-fight"] and results(f)["boss-fight"].status, "fail", "a new error: fail, without waiting for boss1")
+
     ------------------------------------------------------------------ boss fight: secrets cleaned, errors counted
     g.units.boss1 = { name = "Taragaman", guid = "Creature-0-1-0-1-11520-0000000009", friendly = false,
                       class = "WARRIOR", level = 63, auras = {}, threat = { true, 3, 100, 100, 100 } }

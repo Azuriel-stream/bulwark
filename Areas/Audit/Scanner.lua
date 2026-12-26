@@ -463,7 +463,6 @@ function Scanner:Scan()
     end
     self.plan = self:BuildPlan(helpful)
     NS.AuditGratitude:Check(helpful)
-    NS.FieldTests:Saw("bwk-drinks-scroll", helpful)
     NS.AuditBar:Apply(self.plan)
 end
 
