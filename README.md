@@ -117,6 +117,8 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Team page:** the kill order (top first), each mark's role (Tank, CC or Follow) and player; Announce posts it,
   naming the marked mobs (`Kill order: {skull} Searing Blade Cultist > {cross} Searing Blade Enforcer`). Saved per
   character.
+- **Equal priorities:** the mob whose casts hurt the group most is marked first (damage from the game's data; your own
+  priorities and your Shift-hover order always come first). `/bwk mark plan` shows the number.
 - **Mob names in dungeons:** the game hides mob names and marks from addons inside dungeons. When you target a mob,
   Bulwark sends you a hidden whisper with `%t`; the game fills in the mob's name and mark, so Bulwark learns them.
   You normally don't see these whispers (one can show up if a boss fight starts just as it's sent). Tab through a
@@ -146,18 +148,21 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
 ```
 [Bulwark] Interrupt: {skull} Ragefire Shaman: Healing Wave -> Tankard (Shield Bash); Ragefire Shaman: Healing Wave -> Kira (Earth Shock)
 [Bulwark] Tremor Totem -> Kira: Frightening Howl (Terrorhowl)
-[Bulwark] Best effort: Lightning Bolt, Shadow Bolt
+[Bulwark] Interrupt: Crypt Beast: Encasing Webs -> Tankard (Concussion Blow), then Vex (Kidney Shot)
+[Bulwark] Best effort: Shadow Bolt, Lightning Bolt
 [Bulwark] Dispel: Silence (Baroness Anastari) -> Lumen (Dispel Magic), healer first, backup Aldric (Cleanse)
 [Bulwark] Note: Curse of Weakness (Jergosh the Invoker): Curse on the tank: remove it.
 ```
 
 - **What matters:** heals and crowd control with a cast time are *must*; other casts of 2 seconds or more are *should*
-  (best effort); curated hints and your own choices on the Briefing page change that.
+  (best effort), the most damaging first; curated hints and your own choices on the Briefing page change that.
 - **Who interrupts:** you (the tank) take the most important cast; then one player per caster, fastest interrupt
   first (Earth Shock, Kick, Pummel, Shield Bash, Counterspell), stuns (Hammer of Justice, Bash) only when nobody else
   is free. Other players' interrupts come from their class and level; yours from your spellbook and shield.
 - **Casts kicks can't stop** (the game's own spell data says so): a heal or crowd control goes to a stun if someone
   has one, otherwise it's listed under *Can't interrupt* so the group knows it's coming; other such casts are left out.
+  Your own Concussion Blow comes first if you have learned it (Bulwark can't know it of other warriors), then up to two others
+  as *then X*, since stuns have long cooldowns: a rogue's Kidney Shot, Hammer of Justice, Bash.
   A cast that stuns everyone around the moment it starts (Landslide's Summon Shardlings in Maraudon) can't be stopped
   even by a stun: it's always a heads-up, never assigned. The same goes for a heal cast under the mob's own immunity shield
   (Anvilrage Officer). Nets thrown in half a second (Hooked Net) are left out: nobody can react in time.
@@ -243,13 +248,14 @@ Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
   or stun (`stun = "no"`), and to see which debuffs groups usually remove (flag `D`).
   Only mob and spell data is kept. Entries are marked `wcl = true`, spells from it trigger `wcl`.
 - Seen in play: casts Bulwark's Briefing recorded in the author's own dungeon runs (which mob hit the group with which
-  spell, and which casts the group interrupted), filling gaps the sources above miss. Only mob and spell data is kept.
+  spell, and which casts the group interrupted), filling gaps the sources above miss, plus the
+  enemy casts, interrupts and stuns in the author's recorded combat logs. Only mob and spell data is kept.
   Spells from it trigger `seen`; mobs only known from it are marked `play = true`.
 - Briefing hints (`MK.BriefingHints`, from `tools/data/briefing-hints.json` in the development workspace): ability
   flags of the Ruins of Lordaeron and Hall of Thanes bosses adapted from
   ForeverDungeonTools 1.0.1 by Samy Khayat (a modified
   MythicDungeonTools by Nnoggie, GPL-2.0); facts only, notes in our own words. Ragefire Chasm boss hints are Bulwark's own, and
-  so are the Blackmaw Hold ones (from the author's recorded combat log).
+  so are the Blackmaw Hold and Stratholme ones (from the author's recorded combat logs).
 
 ## License
 

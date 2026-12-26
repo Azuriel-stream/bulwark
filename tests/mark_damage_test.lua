@@ -1,0 +1,76 @@
+-- The damage of a mob's casts (game data) decides ties: Briefing's best effort line and Marking's kill order
+-- (user 2026-12-26). Stratholme: a Crimson Battle Mage hurt the group ten times as much as a Thuzadin Shadowcaster.
+local H = require("mark_helpers")
+local STRAT = 329
+
+return function(_, t)
+    local sim = t.fresh(function(s) H.install(s) end)
+    local MK = sim.env.Bulwark.Marking
+    local B, A, Planner = MK.Briefing, MK.Abilities, MK.Planner
+    local P = A.ParseSpell
+
+    -- 1. Parsing, with and without an argument; old strings have none.
+    t.eq(P("1;dmg;1500;wcl;0;0;AK;;2011").damage, 2011, "damage without an argument")
+    local hp = P("1;dmg;1500;hp;0;0;AK;30;2011")
+    t.ok(hp.damage == 2011 and hp.arg == 30, "damage next to an argument")
+    t.eq(P("1;dmg;1500;hp;0;0;AK;30").damage, 0, "unknown = 0")
+    t.ok(P("1;cc;0;tmpl;0;0;M").mindControl and not P("1;cc;0;tmpl;0;0;F").mindControl, "mind control flag")
+
+    -- 2. Danger: each fighting cast once.
+    t.eq(A.Danger({ "1;dmg;0;combat;0;0;;;100", "1;dmg;0;hp;0;0;;30;100", "2;dmg;0;list;0;0;;;50", "3;dmg;0;death;0;0;;;900", "4;cc;0;list;0;0;" }), 150,
+        "once per spell, not on death")
+    t.eq(A.Danger(nil), 0, "no data")
+    local data = MK.MobAbilities[STRAT]
+    t.ok(A.Danger(data["Crimson Battle Mage"]) > 2 * A.Danger(data["Thuzadin Shadowcaster"]), "Battle Mage far above the Shadowcaster")
+
+    -- 3. Best effort: the most dangerous cast of the whole pack first, whatever the mob order.
+    for id, name in pairs({ [101] = "Small Bolt", [102] = "Big Blast", [103] = "Unknown Bolt", [104] = "Call Help" }) do sim.spells[id] = name end
+    local mobs = {
+        { name = "A", icon = 8, count = 1, spells = B.MobSpells({ "103;dmg;3000;combat;1;1;K", "101;dmg;3000;combat;1;1;K;;400" }) },
+        { name = "B", icon = 7, count = 1, spells = B.MobSpells({ "102;dmg;1500;combat;1;1;AK;;2000", "104;summon;2000;combat;1;1;K" }) },
+    }
+    B.Assign(mobs, {})
+    t.eq(B.BuildLines(mobs)[1], "[Bulwark] Best effort: Call Help, Big Blast, Small Bolt, Unknown Bolt", "by kind, then damage")
+
+    -- 4. Boss without a must: you take the worst cast.
+    sim.spells[72] = "Shield Bash"
+    local tank = { short = "Tankard", tank = true, kit = B.KIT.WARRIOR[2] }
+    mobs = { { name = "Boss", boss = true, count = 1, spells = B.MobSpells({ "101;dmg;3000;combat;1;1;K;;400", "102;dmg;1500;combat;1;1;AK;;2000" }) } }
+    B.Assign(mobs, { tank })
+    t.eq(mobs[1].covers[1], "Big Blast", "the tank watches the one that hurts most")
+
+    -- 5. Kill order: damage breaks ties only. Priority and your Shift-hover order come first, then damage, then level.
+    local danger = {}
+    local function plan(recs, mobsDB)
+        local out = Planner.Build(recs, mobsDB, { ladder = { 8, 7, 6 }, ccSlots = {}, danger = function(rec) return danger[rec.token] or 0 end })
+        return table.concat(out.killOrder, " ")
+    end
+    local weak = H.rec("nameplate1", { name = "Weak", power = "MANA", level = 57 })
+    local strong = H.rec("nameplate2", { name = "Strong", power = "MANA", level = 60 })
+    local melee = H.rec("nameplate3", { name = "Melee", level = 55 })
+    t.eq(plan({ weak, strong, melee }), "nameplate1 nameplate2 nameplate3", "no damage known: lower level first, as before")
+    danger = { nameplate1 = 1000, nameplate2 = 4000, nameplate3 = 9000 }
+    t.eq(plan({ weak, strong, melee }), "nameplate2 nameplate1 nameplate3", "equal priority: the dangerous one first; a melee mob keeps its place")
+    t.eq(plan({ weak, strong }, { names = { Weak = { type = "TANK", prio = 1 }, Strong = { type = "TANK", prio = 2 } }, sigs = {} }),
+        "nameplate1 nameplate2", "your priority wins")
+    weak.pick, strong.pick = 1, 2
+    t.eq(plan({ weak, strong }), "nameplate1 nameplate2", "your Shift-hover order wins")
+    t.eq(#sim.errors, 0, "no Lua errors")
+
+    -- 6. The real plan asks the data by name (Stratholme, both elite casters).
+    local s2 = t.fresh(function(s)
+        H.install(s)
+        s.zone = "Stratholme"
+        s.env.IsInInstance = function() return true, "party" end
+        s.env.GetInstanceInfo = function() return "Stratholme", "party", 1, "Normal", 5, 0, false, STRAT, 5, nil, false end
+    end)
+    local MK2 = s2.env.Bulwark.Marking
+    s2.units.nameplate1 = { name = "Thuzadin Shadowcaster", friendly = false, level = 57, tier = "elite", power = "MANA" }
+    s2.units.nameplate2 = { name = "Crimson Battle Mage", friendly = false, level = 59, tier = "elite", power = "MANA" }
+    s2:Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    s2:Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    s2:Advance(1)
+    MK2.Planner:Rebuild()
+    t.eq(table.concat(MK2.Planner.plan.killOrder, " "), "nameplate2 nameplate1", "Battle Mage before the lower-level Shadowcaster")
+    t.eq(#s2.errors, 0, "no Lua errors in the real plan")
+end

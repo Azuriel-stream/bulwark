@@ -10,7 +10,9 @@ local Abilities = {}
 MK.Abilities = Abilities
 local L, Utils = MK.L, MK.Utils
 
--- "11986;heal;3000;allyhp;24;24;" -> { id, kind, cast (ms), trigger, rmin, rmax (s), channel, area, kicked, arg }
+-- "11986;heal;3000;allyhp;24;24;" -> { id, kind, cast (ms), trigger, rmin, rmax (s), channel, area, kicked, arg, damage }
+-- damage = what one cast does to the group before armour and resistance (game data; 0 = unknown): only to compare casts.
+-- Flag M takes over a player (mind control).
 -- Flags: C channelled, A area, K players interrupted it in Warcraft Logs runs (Forever dungeons), N kicks fail on it
 -- (the game's data: no silence prevention type; a stun or a kill still stops it), F fear, charm or sleep (a shaman's
 -- Tremor Totem removes it), U unstoppable: an instant channel that stuns, fears or confuses everyone around it as it
@@ -23,7 +25,7 @@ local DISPEL_TYPE = { ["1"] = "Magic", ["2"] = "Curse", ["3"] = "Disease", ["4"]
 
 function Abilities.ParseSpell(s)
     if type(s) ~= "string" then return nil end
-    local id, kind, cast, trigger, rmin, rmax, flags, arg = strsplit(";", s)
+    local id, kind, cast, trigger, rmin, rmax, flags, arg, damage = strsplit(";", s)
     id = tonumber(id)
     if not id then return nil end
     flags = flags or ""
@@ -38,6 +40,7 @@ function Abilities.ParseSpell(s)
         unstoppable = quick or flags:find("U", 1, true) ~= nil, quick = quick, anyhit = flags:find("H", 1, true) ~= nil,
         dispel = DISPEL_TYPE[flags:match("[1-4]")], worthDispel = flags:find("D", 1, true) ~= nil,
         tremor = flags:find("F", 1, true) ~= nil, arg = tonumber(arg),
+        mindControl = flags:find("M", 1, true) ~= nil, damage = tonumber(damage) or 0,
     }
 end
 
@@ -118,6 +121,44 @@ function Abilities.Spells(entry)
         for _, spell in ipairs(list) do spell.nostun = true end
     end
     return list
+end
+
+-- Triggers that never fire during the fight (pre-pull buffs, summons before the pull, on death, ...).
+Abilities.OUT_OF_FIGHT = { ooc = true, spawn = true, death = true, home = true, evade = true, kill = true }
+
+-- How much a mob's casts can hurt: every damaging one it uses in a fight, once. Only for comparing mobs (Marking: who dies
+-- first among equal priorities). 0 = unknown, or it only swings a weapon.
+function Abilities.Danger(entry)
+    local sum, counted = 0, {}
+    for _, s in ipairs(entry or {}) do
+        local spell = Abilities.ParseSpell(s)
+        if spell and not counted[spell.id] and not Abilities.OUT_OF_FIGHT[spell.trigger] then
+            counted[spell.id] = true
+            sum = sum + spell.damage
+        end
+    end
+    return sum
+end
+
+-- Which mobs of an instance cast a spell, by the data: { [mob name] = true } or nil.
+local owners = {}
+function Abilities.Casters(instanceID, spellID)
+    local mobs = MK.MobAbilities and MK.MobAbilities[instanceID]
+    if not mobs then return nil end
+    if not owners[instanceID] then
+        local by = {}
+        for name, entry in pairs(mobs) do
+            for _, s in ipairs(entry) do
+                local id = tonumber(s:match("^(%d+)"))
+                if id then
+                    by[id] = by[id] or {}
+                    by[id][name] = true
+                end
+            end
+        end
+        owners[instanceID] = by
+    end
+    return owners[instanceID][spellID]
 end
 
 local function SpellName(id)

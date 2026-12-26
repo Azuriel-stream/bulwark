@@ -25,7 +25,8 @@ function Planner.Knowledge(rec, zoneMobs)
 end
 
 -- recs: plate records; zoneMobs: { names, sigs } or nil
--- ctx: { ladder = {icons in kill order}, ccSlots = {...}, reserved = {[icon] = true} }
+-- ctx: { ladder = {icons in kill order}, ccSlots = {...}, reserved = {[icon] = true}, danger = function(rec) -> number }
+-- danger: how much the mob's casts hurt (Abilities.Danger), to break ties; nil or 0 = unknown.
 -- returns { entries = { {rec, icon, reason, role, prio, source} } in icon-assignment order,
 --           killOrder = { token, ... } (kill-marked mobs, kill-first), overflow = { rec, ... } }
 function Planner.Build(recs, zoneMobs, ctx)
@@ -49,6 +50,7 @@ function Planner.Build(recs, zoneMobs, ctx)
                 fixed = k and tonumber(k.icon),
                 authoredCC = (k and k.type == "CC") or false,
                 authoredClass = k and k.class,
+                danger = ctx.danger and ctx.danger(rec) or 0,
             })
         end
     end
@@ -58,15 +60,17 @@ function Planner.Build(recs, zoneMobs, ctx)
         c.icon, c.reason = icon, reason
         used[icon] = true
         table.insert(entries, { rec = c.rec, icon = icon, reason = reason, role = c.role, prio = c.prio,
-                                source = c.source })
+                                source = c.source, danger = c.danger })
     end
 
     -- Kill-first order: priority, then the Shift-hover order (so an equal mob hovered later never takes the
-    -- skull), else lower level (dies faster), then the order the plates appeared (deterministic).
+    -- skull), else the one whose casts hurt the group most (user, 2026-12-26: a Crimson Battle Mage does ten times the damage of
+    -- a Thuzadin Shadowcaster, both casters), else lower level (dies faster), then the order the plates appeared (deterministic).
     table.sort(pack, function(a, b)
         if a.prio ~= b.prio then return a.prio < b.prio end
         local pa, pb = tonumber(a.rec.pick), tonumber(b.rec.pick)
         if pa and pb and pa ~= pb then return pa < pb end
+        if a.danger ~= b.danger then return a.danger > b.danger end
         if a.rec.level ~= b.rec.level then return a.rec.level < b.rec.level end
         return a.rec.seq < b.rec.seq
     end)
@@ -246,6 +250,7 @@ function Planner:Rebuild()
         ladder = MK.Team:GetLadder(),
         ccSlots = MK.Team:GetCCSlots(),
         reserved = reserved,
+        danger = function(rec) return MK.Abilities.Danger((MK.Abilities.Find(MK.Learn.NameOf(rec), Plates.instanceID))) end,
     })
     Planner.plan.skipped = skipped
     Planner.plan.onCorpses = onCorpses
@@ -289,6 +294,7 @@ function Planner:Report()
     for _, e in ipairs(sorted) do
         local detail = string.format("%s (%s, prio %d, %s, %s)", Planner.Describe(e), e.reason, e.prio, e.source,
             Planner.TypeText(e.rec))
+        if (e.danger or 0) > 0 then detail = detail .. string.format(L["PLAN_DANGER"], e.danger) end
         print(string.format(L["PLAN_LINE"], Utils.IconText(e.icon), detail))
     end
     -- Every other plate and why it has no icon (players left out: noise).

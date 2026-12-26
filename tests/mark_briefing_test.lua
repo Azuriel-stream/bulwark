@@ -132,7 +132,7 @@ return function(_, t)
     t.eq(lines[1], "[Bulwark] Interrupt: {rt8} Ragefire Shaman: Healing Wave -> Tankard (Shield Bash); "
         .. "2x Ragefire Shaman: Healing Wave -> Kira (Earth Shock), Vex (Kick)",
         "tank takes the skull's heal; the pair gets the two shortest kicks")
-    t.eq(lines[2], "[Bulwark] Best effort: Lightning Bolt, Shadow Bolt", "best-effort line, each spell once")
+    t.eq(lines[2], "[Bulwark] Best effort: Shadow Bolt, Lightning Bolt", "best-effort line, each spell once, the harder hit first")
     t.eq(#lines, 2, "no note line without notes; the Trogg adds nothing")
     t.ok(#left == 2 and left[1] == mage and left[2] == pally, "Counterspell (30 s) and the stun stay free")
 
@@ -140,7 +140,7 @@ return function(_, t)
     B.Assign(mobs, { tank, priest })
     lines = B.BuildLines(mobs)
     t.eq(lines[1], "[Bulwark] Interrupt: {rt8} Ragefire Shaman: Healing Wave -> Tankard (Shield Bash)", "only the tank")
-    t.eq(lines[2], "[Bulwark] Best effort: Healing Wave, Lightning Bolt, Shadow Bolt",
+    t.eq(lines[2], "[Bulwark] Best effort: Healing Wave, Shadow Bolt, Lightning Bolt",
         "nobody for the pair: their heal leads the best-effort list")
 
     mobs = packMobs()
@@ -148,7 +148,7 @@ return function(_, t)
     lines = B.BuildLines(mobs)
     t.eq(lines[1], "[Bulwark] Interrupt: {rt8} Ragefire Shaman: Healing Wave -> Tankard (Shield Bash); "
         .. "2x Ragefire Shaman: Healing Wave -> Aldric (Hammer of Justice)", "no kicker left: the stun is used")
-    t.eq(lines[2], "[Bulwark] Best effort: Healing Wave, Lightning Bolt, Shadow Bolt", "one of the pair still uncovered")
+    t.eq(lines[2], "[Bulwark] Best effort: Healing Wave, Shadow Bolt, Lightning Bolt", "one of the pair still uncovered")
 
     -- The tank takes the heal even when a crowd-control caster dies first.
     sim.spells[113] = "Chains of Ice"
@@ -171,7 +171,7 @@ return function(_, t)
     t.eq(B.BuildLines(mobs)[1], "[Bulwark] Best effort: Shadow Bolt", "trash should casts are not assigned")
     mobs = packMobs()
     B.Assign(mobs, { { short = "Tankard", tank = true } })
-    t.eq(B.BuildLines(mobs)[1], "[Bulwark] Best effort: Healing Wave, Lightning Bolt, Shadow Bolt",
+    t.eq(B.BuildLines(mobs)[1], "[Bulwark] Best effort: Healing Wave, Shadow Bolt, Lightning Bolt",
         "a tank without an interrupt: everything best effort")
     lines = B.BuildLines({ { name = "Witherfang", count = 1, spells = B.MobSpells({ "3358;dot;0;wcl;0;0;" },
         function() return { flags = { "dispel-poison" }, note = "Poisons the tank|healer." } end) } })
@@ -211,7 +211,7 @@ return function(_, t)
     t.contains(sim.output, "2x Ragefire Trogg: nothing to interrupt", "unmarked Troggs merged")
     t.contains(sim.output, "No ability data: Some Forever Mob", "no-data mob listed")
     t.contains(sim.output, "Would post:", "would-post section")
-    t.contains(sim.output, "Best effort: Lightning Bolt, Shadow Bolt", "best effort in the preview")
+    t.contains(sim.output, "Best effort: Shadow Bolt, Lightning Bolt", "best effort in the preview")
     t.contains(sim.output, "Interrupters: Tankard %(Shield Bash, 12 s%), Kira %(Earth Shock, 6 s%)", "interrupters listed")
     t.contains(sim.output, "No interrupt %(class/level%): Lumen", "the priest listed as without one")
     t.eq(#sent(sim, "PARTY"), 0, "preview sends nothing")
@@ -224,7 +224,7 @@ return function(_, t)
     t.eq(party[1], "[Bulwark] Interrupt: {rt8} Ragefire Shaman: Healing Wave -> Tankard (Shield Bash); "
         .. "Ragefire Shaman: Healing Wave -> Kira (Earth Shock)", "posted interrupt line with assignments")
     -- Jergosh's curated hints (step 6): Immolate is a must nobody is free for, so it leads best effort; his curse note.
-    t.eq(party[2], "[Bulwark] Best effort: Immolate, Lightning Bolt, Shadow Bolt", "the far boss target is included")
+    t.eq(party[2], "[Bulwark] Best effort: Immolate, Shadow Bolt, Lightning Bolt", "the far boss target is included")
     t.eq(party[3], "[Bulwark] Note: Curse of Weakness (Jergosh the Invoker): Curse on the tank: remove it.",
         "hint note posted")
     t.eq(#party, 3, "three lines posted")

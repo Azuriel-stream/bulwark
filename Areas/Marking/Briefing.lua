@@ -23,8 +23,7 @@ local L, Utils, Abilities = MK.L, MK.Utils, MK.Abilities
 -- remove its debuff. should: best effort. info: only its note. ignore: never mentioned.
 Briefing.RANK = { must = 5, warn = 4, dispel = 3, should = 2, info = 1, ignore = 0 }
 
--- Triggers that never fire during the fight (pre-pull buffs, summons before the pull, on death, ...).
-local OUT_OF_FIGHT = { ooc = true, spawn = true, death = true, home = true, evade = true, kill = true }
+local OUT_OF_FIGHT = Abilities.OUT_OF_FIGHT
 -- Among equal priorities: a heal undoes the group's work, crowd control takes a player out, then the rest.
 local KIND_WEIGHT = { heal = 6, cc = 5, summon = 4, buff = 3, dmg = 2, dot = 2, debuff = 2, knock = 1 }
 local SHOULD_CAST = 2000   -- ms: a damage/debuff cast this long is worth a kick when someone is free
@@ -99,12 +98,14 @@ function Briefing.Priority(spell, hint, override)
     return Briefing.DefaultPriority(spell), "data", override and override.note or nil, false
 end
 
+-- Priority, deadly, kind, then damage: the cast that hurts the group most comes first among equals.
 local function Better(a, b)
     local ra, rb = Briefing.RANK[a.prio], Briefing.RANK[b.prio]
     if ra ~= rb then return ra > rb end
     if a.deadly ~= b.deadly then return a.deadly end
     local ka, kb = KIND_WEIGHT[a.spell.kind] or 0, KIND_WEIGHT[b.spell.kind] or 0
     if ka ~= kb then return ka > kb end
+    if a.spell.damage ~= b.spell.damage then return (a.spell.damage or 0) > (b.spell.damage or 0) end
     return a.order < b.order
 end
 
@@ -115,7 +116,7 @@ end
 function Briefing.EntrySpells(entry)
     local list = Abilities.Spells(entry)
     for _, key in ipairs(entry and entry.mechanics or {}) do
-        list[#list + 1] = { id = key, kind = "note", cast = 0, trigger = "hint", rmin = 0, rmax = 0 }
+        list[#list + 1] = { id = key, kind = "note", cast = 0, damage = 0, trigger = "hint", rmin = 0, rmax = 0 }
     end
     return list
 end
@@ -151,17 +152,6 @@ local function SpellName(id)
 end
 Briefing.SpellName = SpellName
 
-local function Names(items, prio)
-    local names, seen = {}, {}
-    for _, item in ipairs(items) do
-        if item.prio == prio and not item.totem then
-            local name = SpellName(item.spell.id)
-            if not seen[name] then seen[name], names[#names + 1] = true, name end
-        end
-    end
-    return names
-end
-
 -- "{rt8} Ragefire Shaman", "2x Ragefire Shaman"
 function Briefing.MobLabel(mob)
     local label = mob.name
@@ -176,16 +166,19 @@ end
 
 -- Interrupts by class [data: wowf SpellLevels + SpellCooldowns, 2026-11-15]. kick = stops the cast and locks the
 -- school; stun = stops it too, but with a long cooldown: used only when no kicker is left. Not assumed: Felhunter Spell
--- Lock (pet unknown), talents (Feral Charge, Concussion Blow, Silence), the SoD-era level-1 spells (Rebuke, Skull Bash,
+-- Lock (pet unknown), talents of others (Feral Charge, Concussion Blow, Silence), the SoD-era level-1 spells (Rebuke, Skull Bash,
 -- Disrupt) [unverified for Forever players]. Warriors: Shield Bash needs a shield, Pummel Berserker Stance. The tank
 -- (you) is read exactly (known spells, shield worn); another warrior is assumed a damage dealer: Pummel from 38.
--- ids = every player rank (SkillLineAbility); the first names it in chat.
+-- ids = every player rank (SkillLineAbility); the first names it in chat. own = only counted for you, when you know it (a
+-- talent: nobody can tell for others).
 Briefing.KIT = {
     SHAMAN  = { { id = 8042, ids = { 8042, 8044, 8045, 8046, 10412, 10413, 10414 }, level = 4, cd = 6,
                   kind = "kick" } },                                                         -- Earth Shock
-    ROGUE   = { { id = 1766, ids = { 1766, 1767, 1768, 1769 }, level = 12, cd = 10, kind = "kick" } },   -- Kick
+    ROGUE   = { { id = 1766, ids = { 1766, 1767, 1768, 1769 }, level = 12, cd = 10, kind = "kick" },     -- Kick
+                { id = 408, ids = { 408, 8643 }, level = 30, cd = 20, kind = "stun" } },          -- Kidney Shot
     WARRIOR = { { id = 6552, ids = { 6552, 6554 }, level = 38, cd = 10, kind = "kick" },               -- Pummel
-                { id = 72, ids = { 72, 1671, 1672 }, level = 12, cd = 12, kind = "kick", shield = true } }, -- Shield Bash
+                { id = 72, ids = { 72, 1671, 1672 }, level = 12, cd = 12, kind = "kick", shield = true },   -- Shield Bash
+                { id = 12809, ids = { 12809 }, level = 1, cd = 45, kind = "stun", own = true } },  -- Concussion Blow
     MAGE    = { { id = 2139, ids = { 2139 }, level = 24, cd = 30, kind = "kick" } },                    -- Counterspell
     PALADIN = { { id = 853, ids = { 853, 5588, 5589, 10308 }, level = 8, cd = 60, kind = "stun" } },  -- Hammer of Justice
     DRUID   = { { id = 5211, ids = { 5211, 6798, 8983 }, level = 14, cd = 60, kind = "stun" } },     -- Bash (bear form)
@@ -203,17 +196,18 @@ function Briefing.HasTremor(class, level, own)
 end
 
 -- The interrupt a player brings, or nil. own = { known = fn(ids), shield = bool } for the player (exact); others go
--- by class and level. Best = a kick before a stun, then the shorter cooldown.
-function Briefing.KitFor(class, level, own)
+-- by class and level. Best = a kick before a stun, then the shorter cooldown. kind = "stun": only stuns (for casts a kick
+-- can't stop: your Concussion Blow or a rogue's Kidney Shot next to their kick).
+function Briefing.KitFor(class, level, own, kind)
     local best
     for _, k in ipairs(Briefing.KIT[class] or {}) do
         local has
         if own then
             has = own.known(k.ids) and (not k.shield or own.shield)
         else
-            has = (tonumber(level) or 0) >= k.level and not k.shield
+            has = (tonumber(level) or 0) >= k.level and not k.shield and not k.own
         end
-        if has and (not best or (k.kind == "kick" and best.kind ~= "kick")
+        if has and (not kind or k.kind == kind) and (not best or (k.kind == "kick" and best.kind ~= "kick")
             or (k.kind == best.kind and k.cd < best.cd)) then
             best = k
         end
@@ -294,7 +288,9 @@ end
 -- Gives interrupters to the mobs with must casts. members = { { short, kit, tank? } } (kit nil = can't interrupt).
 -- The tank takes the most important must (ties: kill order); then one interrupter per mob ("2x" groups need one each),
 -- most important mob first, kickers by shortest cooldown, stunners last. A must that kicks can't stop (flag N) only
--- takes a stunner; stunners go to those mobs first. An unstoppable must (flag U) takes nobody (a heads-up line). A tank left without a must takes the top kickable should of a boss
+-- takes a stunner; stunners go to those mobs first, you before the others when you know a stun besides your kick (member.stun).
+-- Stuns have long cooldowns and the mob casts again sooner, so stunners still free follow as mob.backup ("then X"), 2 at
+-- most. On a mob that also has a kickable must, all its stunners are in mob.backup. An unstoppable must (flag U) takes nobody (a heads-up line). A tank left without a must takes the top kickable should of a boss
 -- in view. A shaman in the group (member.tremor; the highest level) drops Tremor Totem for every listed fear, charm or
 -- sleep (flag F): those casts get item.totem = that member and take no interrupter. Sets mob.assigned =
 -- { { short, kit } } and mob.covers = spell names watched. Debuffs worth removing that nobody is assigned to stop get
@@ -313,7 +309,7 @@ function Briefing.Assign(mobs, members)
     end
     local order = {}
     for i, mob in ipairs(mobs) do
-        mob.assigned, mob.covers, mob.pos = {}, nil, i
+        mob.assigned, mob.covers, mob.pos, mob.backup, mob.stunNames = {}, nil, i, {}, nil
         if TopItem(mob, "must") then order[#order + 1] = mob end
     end
     table.sort(order, function(a, b)
@@ -334,7 +330,26 @@ function Briefing.Assign(mobs, members)
         return #mob.assigned < (mob.count or 1) and #MustNamesFor(mob, member.kit) > 0
     end
     local tank, others = nil, {}
+    local function KickNames(mob) return MustNamesFor(mob, { kind = "kick" }) end
+    -- Casts only a stun stops.
+    local function StunOnly(mob)
+        local names, kickable = {}, {}
+        for _, n in ipairs(KickNames(mob)) do kickable[n] = true end
+        for _, n in ipairs(MustNamesFor(mob, { kind = "stun" })) do if not kickable[n] then names[#names + 1] = n end end
+        return names
+    end
+    -- One more stunner for a mob: its interrupter while it lacks one and kicks can't stop anything, else a backup.
+    local function AddStun(mob, member, kit)
+        if #KickNames(mob) == 0 and #mob.assigned < (mob.count or 1) then
+            Give(mob, { short = member.short, tank = member.tank, kit = kit })
+        else
+            mob.stunNames = StunOnly(mob)
+            mob.backup[#mob.backup + 1] = { short = member.short, tank = member.tank, kit = kit }
+        end
+    end
+    local ownStun
     for _, m in ipairs(members) do
+        if m.tank and m.kit and m.stun and m.stun ~= m.kit then ownStun = ownStun or m end
         if m.kit then
             if m.tank and not tank then tank = m else others[#others + 1] = m end
         end
@@ -358,11 +373,38 @@ function Briefing.Assign(mobs, members)
             end
         end
     end
+    if ownStun then
+        for _, mob in ipairs(order) do
+            if #StunOnly(mob) > 0 then AddStun(mob, ownStun, ownStun.stun); break end
+        end
+    end
     -- Stunners first to the mobs only they can stop (every must there kick-proof), then everyone by importance.
     for _, mob in ipairs(order) do
-        if #MustNamesFor(mob, { kind = "kick" }) == 0 then Fill(mob, true) end
+        if #KickNames(mob) == 0 then Fill(mob, true) end
     end
     for _, mob in ipairs(order) do Fill(mob, false) end
+    -- Whoever is still free and has a stun: next in line, the mob with the fewest stunners first.
+    local free = {}
+    for i, m in ipairs(others) do
+        local stun = m.stun or (m.kit.kind == "stun" and m.kit)
+        if not used[i] and stun then free[#free + 1] = { i = i, m = m, kit = stun } end
+    end
+    table.sort(free, function(a, b)
+        if a.kit.cd ~= b.kit.cd then return a.kit.cd < b.kit.cd end
+        return a.m.short < b.m.short
+    end)
+    for _, f in ipairs(free) do
+        local mob, fewest
+        for _, candidate in ipairs(order) do
+            if #StunOnly(candidate) > 0 and #candidate.backup < 2 then
+                local n = #candidate.backup + (#KickNames(candidate) == 0 and #candidate.assigned or 0)
+                if not fewest or n < fewest then mob, fewest = candidate, n end
+            end
+        end
+        if not mob then break end
+        AddStun(mob, f.m, f.kit)
+        used[f.i] = true
+    end
     if tank then   -- no must in view: the tank watches the boss's worst cast
         local bestMob, bestItem
         for _, mob in ipairs(mobs) do
@@ -402,8 +444,9 @@ end
 -- Chat lines for a briefed pack. mobs = { { name, icon?, count?, spells = MobSpells list, assigned?, covers? } } in
 -- kill order (Assign fills assigned/covers):
 --   [Bulwark] Interrupt: {rt8} Ragefire Shaman: Healing Wave -> Tankard (Shield Bash); {rt4} Ragefire Shaman: ...
+--   [Bulwark] Interrupt: Crypt Beast: Encasing Webs -> Tankard (Concussion Blow), then Vex (Kidney Shot)   (stuns: long cooldowns)
 --   [Bulwark] Tremor Totem -> Rainclaw: Frightening Howl (Terrorhowl)   (fears a shaman's totem breaks)
---   [Bulwark] Best effort: Healing Wave, Lightning Bolt, Shadow Bolt   (musts nobody was free for come first)
+--   [Bulwark] Best effort: Healing Wave, Lightning Bolt, Shadow Bolt   (musts nobody was free for come first, then by damage)
 --   [Bulwark] Can't interrupt: Frightening Howl (Terrorhowl)   (kick-proof musts no stunner covers: a heads-up)
 --   [Bulwark] Dispel: Silence (Baroness Anastari) -> Lumen (Dispel Magic), healer first, backup Aldric (Cleanse)
 --   [Bulwark] Note: Leech Poison (Witherfang): Poisons the tank.   (every listed cast with a note)
@@ -434,13 +477,28 @@ function Briefing.BuildLines(mobs)
     end
     for _, mob in ipairs(mobs) do
         local assigned = mob.assigned or {}
-        local here = {}
-        if #assigned > 0 then
+        local here, stunned = {}, {}
+        local backup = mob.backup or {}
+        local separate = false   -- stuns for other casts than the ones the assigned interrupters stop
+        local function Who(list, sep)
             local who = {}
-            for _, m in ipairs(assigned) do who[#who + 1] = m.short .. " (" .. SpellName(m.kit.id) .. ")" end
+            for _, m in ipairs(list) do who[#who + 1] = m.short .. " (" .. SpellName(m.kit.id) .. ")" end
+            return table.concat(who, sep)
+        end
+        for _, n in ipairs(#backup > 0 and mob.stunNames or {}) do
+            local has = false
+            for _, c in ipairs(mob.covers or {}) do has = has or c == n end
+            if not has then separate = true end
+        end
+        if #assigned > 0 then
             interrupt[#interrupt + 1] = Briefing.MobLabel(mob) .. ": " .. table.concat(mob.covers, ", ") .. " -> "
-                .. table.concat(who, ", ")
+                .. Who(assigned, ", ") .. (#backup > 0 and not separate and L["BRIEF_THEN"] .. Who(backup, L["BRIEF_THEN"]) or "")
             for _, n in ipairs(mob.covers) do covered[n], here[n] = true, true end
+        end
+        if separate then
+            interrupt[#interrupt + 1] = Briefing.MobLabel(mob) .. ": " .. table.concat(mob.stunNames, ", ") .. " -> "
+                .. Who(backup, L["BRIEF_THEN"])
+            for _, n in ipairs(mob.stunNames) do covered[n], stunned[n] = true, true end
         end
         local short = #assigned < (mob.count or 1)   -- nobody (or not enough) for this mob
         for _, item in ipairs(mob.spells) do
@@ -452,7 +510,7 @@ function Briefing.BuildLines(mobs)
                 local n = SpellName(item.spell.id)
                 mustNames[n] = true
                 if item.spell.nokick then
-                    if (short or not here[n]) and not item.dispel then AddHeadsUp(mob, item) end
+                    if not stunned[n] and (short or not here[n]) and not item.dispel then AddHeadsUp(mob, item) end
                 elseif short then
                     AddBest(n)
                 end
@@ -468,10 +526,24 @@ function Briefing.BuildLines(mobs)
             end
         end
     end
+    -- Best effort over the whole pack, the most dangerous cast first (the groups read it left to right).
+    local shoulds = {}
     for _, mob in ipairs(mobs) do
-        for _, n in ipairs(Names(mob.spells, "should")) do
-            if not mustNames[n] and not covered[n] then AddBest(n) end
+        for _, item in ipairs(mob.spells) do
+            if item.prio == "should" and not item.totem then shoulds[#shoulds + 1] = { item = item, pos = #shoulds } end
         end
+    end
+    table.sort(shoulds, function(a, b)
+        local x, y = a.item, b.item
+        local kx, ky = KIND_WEIGHT[x.spell.kind] or 0, KIND_WEIGHT[y.spell.kind] or 0
+        if kx ~= ky then return kx > ky end
+        local dx, dy = x.spell.damage or 0, y.spell.damage or 0
+        if dx ~= dy then return dx > dy end
+        return a.pos < b.pos
+    end)
+    for _, s in ipairs(shoulds) do
+        local n = SpellName(s.item.spell.id)
+        if not mustNames[n] and not covered[n] then AddBest(n) end
     end
     local Wrap, lines = MK.Team.Wrap, {}
     for _, l in ipairs(Wrap(L["BRIEF_INTERRUPT"], interrupt, "; ")) do lines[#lines + 1] = l end
@@ -536,6 +608,26 @@ local function SeenSpell(id, rec)
     return string.format("%d;%s;%d;seen;0;0;", id, rec.how == "kick" and "cast" or "dmg", cast)
 end
 
+-- Is a learned hit most likely not the mob's own? The damage meter names the wrong attacker in two cases (Stratholme combat
+-- log, 2026-12-26): a player the mob took over (Baroness Anastari "cast" the hunter's Multi-Shot), and a summon (Cannon
+-- Master Willey's Riflemen: creatureName stays empty). So a hit the data doesn't give this mob is doubted when the mob takes
+-- over players, or when it summons and the data gives the spell to another mob here. Kicks are never doubted.
+-- Returns "control", "summon" or nil.
+function Briefing.Doubtful(instanceID, mob, spellID, how)
+    if how == "kick" then return nil end
+    local entry, _, foundIn = Abilities.Find(mob, instanceID)
+    if not entry or foundIn ~= instanceID then return nil end
+    local control, summons
+    for _, spell in ipairs(Abilities.Spells(entry)) do
+        if spell.id == spellID then return nil end
+        control = control or spell.mindControl
+        summons = summons or spell.kind == "summon"
+    end
+    if control then return "control" end
+    if summons and Abilities.Casters(instanceID, spellID) then return "summon" end
+    return nil
+end
+
 -- The mob's casts: the offline data merged with what was seen in play here. Returns entry, realName (nil if
 -- neither knows the mob). entry.seen = { [spellID] = rec } for spells seen in play.
 -- Also adds the mob's curated mechanics (entry.mechanics = { "@Patrol", ... }). Returns entry, realName, and the
@@ -544,7 +636,14 @@ function Briefing.FindEntry(name, instanceID)
     local entry, realName, foundIn = Abilities.Find(name, instanceID)
     local where = foundIn or instanceID
     local key = realName or name
-    local learned = Briefing.LearnedMobs(instanceID)[key]
+    local learned
+    -- Doubtful ones recorded by earlier versions stay in the saved data but don't count.
+    for id, rec in pairs(Briefing.LearnedMobs(instanceID)[key] or {}) do
+        if not Briefing.Doubtful(instanceID, key, id, rec.how) then
+            learned = learned or {}
+            learned[id] = rec
+        end
+    end
     local hints = where and MK.BriefingHints and MK.BriefingHints[where] and MK.BriefingHints[where][key]
     local mechanics = {}
     for k in pairs(hints or {}) do if type(k) == "string" then mechanics[#mechanics + 1] = k end end
@@ -639,12 +738,26 @@ function Briefing.ReadMeter()
     local members = {}
     for _, m in ipairs(MK.Team:Members()) do members[m.short or m.name] = true end
     local new = 0
-    local function Spells(unit, meterType)
+    local function Spells(unit, meterType, session)
         local okG, guid = pcall(UnitGUID, unit)
         if not okG or not Plain(guid, "string") then return {} end
-        local okS, src = pcall(meter.GetCombatSessionSourceFromType, CURRENT, meterType, guid)
+        local okS, src = pcall(meter.GetCombatSessionSourceFromType, session or CURRENT, meterType, guid)
         local list = okS and Plain(src, "table") and src.combatSpells
         return Plain(list, "table") and list or {}
+    end
+    -- The group's own attacks (this fight and the whole run): a mind-controlled player's hits are listed under the mob, also
+    -- for mobs the data knows nothing about.
+    local ours = {}
+    for _, m in ipairs(MK.Team:Members()) do
+        for _, session in ipairs({ CURRENT, E.DamageMeterSessionType.Overall }) do
+            for _, sp in ipairs(T.DamageDone and Spells(m.unit, T.DamageDone, session) or {}) do
+                if Plain(sp, "table") and Plain(sp.spellID, "number") then ours[sp.spellID] = true end
+            end
+        end
+    end
+    local function Known(mob, id)
+        for _, spell in ipairs(Abilities.Spells((Abilities.Find(mob, instanceID)))) do if spell.id == id then return true end end
+        return false
     end
     for _, m in ipairs(MK.Team:Members()) do
         -- Hits: the enemy's name comes with each spell. A summoned creature's hits are listed under its owner
@@ -664,7 +777,12 @@ function Briefing.ReadMeter()
             end
             if Plain(id, "number") and not MELEE[id] and Plain(mob, "string") and mob ~= "" and det.isMob == true
                 and not members[mob] and not MK.MobDB.IsUnknownName(mob) then
-                if Briefing.RecordSeen(instanceID, instanceName, mob, id, "hit") then new = new + 1 end
+                local why = Briefing.Doubtful(instanceID, mob, id, "hit") or (ours[id] and not Known(mob, id) and "ours")
+                if why then
+                    MK:Debug("briefing: spell %d not learned for %s (%s)", id, mob, why)
+                elseif Briefing.RecordSeen(instanceID, instanceName, mob, id, "hit") then
+                    new = new + 1
+                end
             end
         end
         -- Kicks: the interrupted spell, caster unknown.
@@ -845,6 +963,7 @@ function Briefing.Roster()
             local own = isMe and { known = NS.Utils.KnowsAny, shield = NS.Utils.HasShield() } or nil
             list[#list + 1] = { short = m.short or m.name, class = m.class, level = m.level, tank = isMe,
                                 kit = Briefing.KitFor(m.class, m.level, own),
+                                stun = Briefing.KitFor(m.class, m.level, own, "stun"),
                                 tremor = Briefing.HasTremor(m.class, m.level, own) }
         end
     end
@@ -896,7 +1015,9 @@ function Briefing.Preview()
     local can, cannot = {}, {}
     for _, m in ipairs(roster) do
         if m.kit then
-            can[#can + 1] = string.format("%s (%s, %d s)", Utils.ClassColored(m.short, m.class), SpellName(m.kit.id), m.kit.cd)
+            local text = string.format("%s, %d s", SpellName(m.kit.id), m.kit.cd)
+            if m.stun and m.stun ~= m.kit then text = string.format("%s; %s, %d s", text, SpellName(m.stun.id), m.stun.cd) end
+            can[#can + 1] = string.format("%s (%s)", Utils.ClassColored(m.short, m.class), text)
         else
             cannot[#cannot + 1] = Utils.ClassColored(m.short, m.class)
         end

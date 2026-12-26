@@ -77,10 +77,10 @@ return function(_, t)
     B.Assign(mobs, { lumen })
     t.eq(B.BuildLines(mobs)[1], "[Bulwark] Dispel: Ghoul Plague (A), Ghoul Plague (B) -> Lumen (Cure Disease)", "grouped")
 
-    -- 7. The page: Silence offers dispel, no must; Baron has nothing left in the short list.
+    -- 7. The page: Silence offers dispel, no must; Magistrate Barthilas (instants only) has nothing left in the short list.
     t.eq(table.concat(B.Choices(silence), " "), "warn dispel info ignore", "choices for Silence")
     local listed = {}
     for _, r in ipairs(B.AbilityRows(STRAT, true)) do listed[r.mob] = true end
-    t.ok(listed["Baroness Anastari"] and not listed["Baron Rivendare"], "Anastari listed, Baron not")
+    t.ok(listed["Baroness Anastari"] and not listed["Magistrate Barthilas"], "Anastari listed, Barthilas not")
     t.eq(#sim.errors, 0, "no Lua errors")
 end

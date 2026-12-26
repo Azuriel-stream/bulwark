@@ -89,6 +89,30 @@ return function(_, t)
     for _, item in ipairs(casts) do if item.spell.id == 1302497 then disease = item.prio end end
     t.eq(disease, "dispel", "Corpse Explosion's disease is still one to remove")
 
+    -- Stratholme (recorded combat log): boss notes; player attacks the meter credited to a boss that takes over players
+    -- (Rend, Cleave, Deep Wound, Seal of Righteousness) and the Riflemen's Shoot are not the bosses' casts.
+    local STRAT = 329
+    local function strat(name)
+        local entry = B.FindEntry(name, STRAT)
+        return B.BuildLines({ { name = name, count = 1, boss = true,
+            spells = B.MobSpells(entry, function(id) return hints[STRAT][name][id] end) } })
+    end
+    sim.spells[17244] = "Possess"
+    t.contains(strat("Baroness Anastari"), "Possess %(Baroness Anastari%): Takes over a player", "Possess note")
+    t.contains(strat("Baron Rivendare"), "Raise Dead %(Baron Rivendare%): Raises 6 skeletons", "Raise Dead note")
+    t.contains(strat("Grand Crusader Dathrohan"), "Balnazzar %(Grand Crusader Dathrohan%): Below 40%% he turns", "Balnazzar note")
+    local function casts329(name)
+        local ids = {}
+        for _, s in ipairs(A.Spells(MK.MobAbilities[STRAT][name])) do ids[s.id] = s end
+        return ids
+    end
+    local baroness = casts329("Baroness Anastari")
+    for _, id in ipairs({ 11574, 20569, 25737, 412613 }) do t.eq(baroness[id], nil, "a player's attack isn't hers: " .. id) end
+    t.ok(baroness[16565] and baroness[17244], "her own casts are kept")
+    t.eq(casts329("Cannon Master Willey")[17353], nil, "Shoot isn't Willey's")
+    t.ok(casts329("Crimson Rifleman")[17353], "Shoot is the Rifleman's")
+    t.ok(casts329("Skul")[16799].kicked, "Skul's Frostbolt was interrupted")
+
     -- Page: mechanic rows with the hint's note as the grey placeholder.
     local rows = B.AbilityRows(ROL)
     local row

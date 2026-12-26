@@ -24,7 +24,7 @@ return function(_, t)
     end)
     local env = sim.env
     env.Enum.DamageMeterSessionType = env.Enum.DamageMeterSessionType or { Overall = 0, Current = 1 }
-    env.Enum.DamageMeterType = env.Enum.DamageMeterType or { Interrupts = 5, DamageTaken = 7, EnemyDamageTaken = 10 }
+    env.Enum.DamageMeterType = env.Enum.DamageMeterType or { DamageDone = 0, Interrupts = 5, DamageTaken = 7, EnemyDamageTaken = 10 }
     local MK = env.Bulwark.Marking
     local B = MK.Briefing
     sim.spells[9532], sim.spells[11986], sim.spells[20791] = "Lightning Bolt", "Healing Wave", "Shadow Bolt"
@@ -126,6 +126,40 @@ return function(_, t)
     t.eq(rec(PETS, "Test Conjurer", 99002), nil, "not to its owner")
     t.ok(rec(PETS, "Test Conjurer", 99003), "empty creatureName: the owner's own spell")
     t.eq(B.LearnedMobs(PETS)["Unknown"], nil, "an Unknown mob is not recorded")
+    MK.Plates.instanceID = NODATA
+
+    -- 3c. Wrong attackers (Stratholme combat log, 2026-12-26). A player the Baroness took over: their attacks are listed under
+    --     her. A Rifleman's Shoot is listed under Cannon Master Willey, who summoned it, without a creatureName.
+    local STRAT = 329
+    MK.Plates.instanceID = STRAT
+    enemies = { { name = "Baroness Anastari", classFilename = "PALADIN", sourceCreatureID = 10436 },
+               { name = "Cannon Master Willey", classFilename = "WARRIOR", sourceCreatureID = 10997 },
+               { name = "Forever Charmer", classFilename = "MAGE", sourceCreatureID = 6 } }
+    spells = {
+        [0] = { [GUID_LUMEN] = { { spellID = 99010 } } },   -- DamageDone: Lumen's own attack
+        [7] = { [GUID_ME] = { hit(2643, "Baroness Anastari"), hit(16565, "Baroness Anastari"), hit(17353, "Cannon Master Willey"),
+                              hit(15615, "Cannon Master Willey"), hit(99011, "Cannon Master Willey"),
+                              hit(99010, "Forever Charmer"), hit(99012, "Forever Charmer") } },
+    }
+    fight()
+    t.eq(rec(STRAT, "Baroness Anastari", 2643), nil, "Multi-Shot isn't the Baroness's")
+    t.ok(rec(STRAT, "Baroness Anastari", 16565), "her Banshee Wail is still seen")
+    t.eq(rec(STRAT, "Cannon Master Willey", 17353), nil, "the Riflemen's Shoot isn't Willey's")
+    t.ok(rec(STRAT, "Cannon Master Willey", 15615), "his own Pistol Shot is")
+    t.ok(rec(STRAT, "Cannon Master Willey", 99011), "a spell no other mob has can still be learned for a summoner")
+    t.eq(rec(STRAT, "Forever Charmer", 99010), nil, "a mob without data: the group's own attack isn't learned")
+    t.ok(rec(STRAT, "Forever Charmer", 99012), "its own spell is")
+    -- Saved by an earlier version: hidden, not deleted. A kick always counts.
+    B.RecordSeen(STRAT, "Stratholme", "Baroness Anastari", 2643, "hit")
+    B.RecordSeen(STRAT, "Stratholme", "Baroness Anastari", 99013, "kick")
+    local her = B.FindEntry("Baroness Anastari", STRAT)
+    local ids = {}
+    for _, s in ipairs(MK.Abilities.Spells(her)) do ids[s.id] = true end
+    t.ok(not ids[2643] and not her.seen[2643], "old wrong cast not listed")
+    t.ok(ids[99013], "an interrupted one is")
+    t.ok(rec(STRAT, "Baroness Anastari", 2643), "but still saved")
+    B.LearnedMobs(STRAT)["Baroness Anastari"] = nil
+    MK.db.learnedSpells[STRAT] = nil
     MK.Plates.instanceID = NODATA
 
     -- 4. Guards: open world, combat.
