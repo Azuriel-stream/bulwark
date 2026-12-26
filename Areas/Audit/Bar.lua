@@ -117,6 +117,9 @@ local function TileDefs(class)
                 icon = (ok and icon) or D.ICONS.SCROLL, warn = CONSUMABLE_WARN }
         end
     end
+    local drinkOk, drinkIcon = pcall(C_Item.GetItemIconByID, D.DRINKS.iconItem)
+    defs[#defs + 1] = { tileKey = "CONS:DRINK", kind = "aura", ids = NS.AuditScanner.DrinkSpells(class),
+        icon = (drinkOk and drinkIcon) or D.ICONS.DRINK, warn = CONSUMABLE_WARN }
     for _, def in ipairs(D.ITEMS) do
         local ok, icon = pcall(C_Item.GetItemIconByID, def.item)
         defs[#defs + 1] = { tileKey = "ITEM:" .. def.key, kind = "aura", ids = { def.buff },

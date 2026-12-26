@@ -20,10 +20,13 @@ NS.DefaultConfig.audit = {
     checkSelf = true,
     checkGroup = true,
     checkConsumables = true,
-    consumableLevel = 1,        -- 1 = food only, 2 = + elixir, 3 = + flask
+    foodWhere = "all",          -- where Well Fed is checked: all / instances (dungeons + raids) / raids / never
+    weaponWhere = "all",        -- same for the weapon buff
+    consumableLevel = 1,        -- 1 = neither, 2 = elixir, 3 = flask
     consumablesInGroup = true,  -- check consumables in a party or raid
     consumablesSolo = false,    -- check consumables when ungrouped (both on = always)
     checkScrolls = true,        -- scroll tiles for buffs nobody in the group gives (part of Consumables)
+    checkDrinks = true,         -- buff drink tile (Rumsey Rum...) when you carry one (part of Consumables)
     checkHealthstone = true,
     checkAttractor = true,      -- Elemental Attractor tile in dungeons and raids (Data.lua D.ITEMS)
     checkDebuffs = true,
@@ -108,7 +111,7 @@ NS:AddPage(area.key, {
     title = L["PAGE_CHECKS"],
     build = function(page, parent)
         local y = Header(parent, L["PAGE_CHECKS"], L["AUDIT_CHECKS_DESC"])
-        local card = Card(parent, L["AUDIT_CARD_CHECKS"], y, 140)
+        local card = Card(parent, L["AUDIT_CARD_CHECKS"], y, 134)
         page.checks = {}
         for i, def in ipairs(CHECKS) do
             local cb = Kit.Checkbox(card, L[def.text], L[def.text .. "_DESC"], function(checked)
@@ -120,10 +123,11 @@ NS:AddPage(area.key, {
             page.checks[def.key] = cb
         end
 
-        -- Consumables: when (in a group / solo, independent: both = always), then what on top of food: nothing, an
-        -- elixir or a flask (our own dropdown, Kit.Dropdown; user 2026-11-14: was two checkboxes acting as one
-        -- choice). Greyed out while the Consumables check above is off (values kept).
-        local cons = Card(parent, L["AUDIT_CARD_CONSUMABLES"], y - 150, 130)
+        -- Consumables: when (in a group / solo, independent: both = always), then where food and the weapon buff are
+        -- each checked (user 2026-12-23: food was mandatory), then neither / elixir / flask (Kit.Dropdown; user
+        -- 2026-11-14: was two checkboxes acting as one choice), scrolls and drinks. Greyed out while the
+        -- Consumables check above is off (values kept).
+        local cons = Card(parent, L["AUDIT_CARD_CONSUMABLES"], y - 144, 134)
         page.consumablesWhen = {}
         for i, opt in ipairs({ { key = "consumablesInGroup", label = "AUDIT_CONS_GROUP" },
                                { key = "consumablesSolo", label = "AUDIT_CONS_SOLO" } }) do
@@ -134,23 +138,53 @@ NS:AddPage(area.key, {
             cb:SetPoint("TOPLEFT", 12 + (i - 1) * 300, -38)
             page.consumablesWhen[opt.key] = cb
         end
-        page.consLevel = Kit.Dropdown(cons, 220, function()
+        local function RowLabel(key, x, y2)
+            local text = Kit.Text(cons, 12, C.text)
+            text:SetPoint("TOPLEFT", x, y2)
+            text:SetText(L[key])
+            page.consLabels[#page.consLabels + 1] = text
+        end
+        page.consLabels, page.consWhere = {}, {}
+        for i, opt in ipairs({ { key = "foodWhere", label = "AUDIT_CONS_FOOD" },
+                               { key = "weaponWhere", label = "AUDIT_CONS_WEAPON" } }) do
+            local x = 16 + (i - 1) * 300
+            RowLabel(opt.label, x, -74)
+            local dd = Kit.Dropdown(cons, 170, function()
+                local options = {}
+                for _, where in ipairs({ "all", "instances", "raids", "never" }) do
+                    options[#options + 1] = { key = where, label = L["AUDIT_WHERE_" .. where] }
+                end
+                return options
+            end, function() return cfg()[opt.key] end, function(where)
+                cfg()[opt.key] = where
+                Rescan()
+            end)
+            dd:SetPoint("TOPLEFT", x + 100, -68)
+            Kit.Tooltip(dd, L[opt.label], L["AUDIT_CONS_WHERE_DESC"])
+            page.consWhere[opt.key] = dd
+        end
+        RowLabel("AUDIT_CONS_LEVEL", 16, -106)
+        page.consLevel = Kit.Dropdown(cons, 170, function()
             return { { key = 1, label = L["AUDIT_CONS_LEVEL_1"] }, { key = 2, label = L["AUDIT_CONS_LEVEL_2"] },
                      { key = 3, label = L["AUDIT_CONS_LEVEL_3"] } }
         end, function() return cfg().consumableLevel or 1 end, function(level)
             cfg().consumableLevel = level
             Rescan()
         end)
-        page.consLevel:SetPoint("TOPLEFT", 16, -70)
-        Kit.Tooltip(page.consLevel, L["AUDIT_CARD_CONSUMABLES"], L["AUDIT_CONS_DESC"])
+        page.consLevel:SetPoint("TOPLEFT", 116, -100)
+        Kit.Tooltip(page.consLevel, L["AUDIT_CONS_LEVEL"], L["AUDIT_CONS_LEVEL_DESC"])
         page.scrolls = Kit.Checkbox(cons, L["AUDIT_CONS_SCROLLS"], L["AUDIT_CONS_SCROLLS_DESC"], function(checked)
             cfg().checkScrolls = checked
             Rescan()
         end)
-        page.scrolls:SetPoint("TOPLEFT", 312, -68)
-        page.consNote = Note(cons, L["AUDIT_CONS_DESC"], 16, -100, 600)
+        page.scrolls:SetPoint("TOPLEFT", 312, -100)
+        page.drinks = Kit.Checkbox(cons, L["AUDIT_CONS_DRINKS"], L["AUDIT_CONS_DRINKS_DESC"], function(checked)
+            cfg().checkDrinks = checked
+            Rescan()
+        end)
+        page.drinks:SetPoint("TOPLEFT", 460, -100)
 
-        local thanks = Card(parent, L["AUDIT_CARD_THANKS"], y - 290, 70)
+        local thanks = Card(parent, L["AUDIT_CARD_THANKS"], y - 288, 70)
         page.gratitude = Kit.Checkbox(thanks, L["AUDIT_OPT_GRATITUDE"], L["AUDIT_OPT_GRATITUDE_DESC"], function(checked)
             cfg().gratitude = checked
         end)
@@ -169,11 +203,17 @@ NS:AddPage(area.key, {
             cb:SetChecked(cfg()[key])
             cb:SetActive(consOn)
         end
+        for _, dd in pairs(page.consWhere) do
+            dd:Refresh()
+            dd:SetActive(consOn)
+        end
+        for _, text in ipairs(page.consLabels) do Kit.SetTextColor(text, consOn and C.text or C.disabled) end
         page.consLevel:Refresh()
         page.consLevel:SetActive(consOn)
         page.scrolls:SetChecked(cfg().checkScrolls)
         page.scrolls:SetActive(consOn)
-        Kit.SetTextColor(page.consNote, consOn and C.muted or C.disabled)
+        page.drinks:SetChecked(cfg().checkDrinks)
+        page.drinks:SetActive(consOn)
         page.gratitude:SetChecked(cfg().gratitude)
         page.raceVoice:SetChecked(cfg().raceVoice)
     end,

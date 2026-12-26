@@ -65,6 +65,7 @@ end
 function Requests:OnClick(entry)
     local action = entry and entry.action
     if not action then return end
+    if entry.key == "DRINK" then NS.FieldTests:Saw("bwk-drinks-click", entry) end
     if action.type == "request" then
         self:Request(entry)
     elseif action.type == "bags" then

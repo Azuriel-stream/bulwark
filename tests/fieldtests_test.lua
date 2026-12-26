@@ -13,6 +13,8 @@ return function(sim, t)
     local function answer(w, i) select(1, popup(w)).answers[i]:Click() end
     -- a test-only question that is ready at once (the real any-time ones were confirmed and removed)
     local function pageTest(s)
+        -- the real any-time question would come first: make it wait (drop this line when bwk-cons-page is retired)
+        FT(s):Define{ id = "bwk-cons-page", kind = "ask", title = "Consumables card", question = "" }
         FT(s):Define{ id = "zz-page", kind = "ask", title = "Page check", when = function() return true end,
             question = "Open the Mana break page: is it there?",
             action = { label = "Open the page", fn = function() s.env.Bulwark.Window:Open("audit", "mana") end } }

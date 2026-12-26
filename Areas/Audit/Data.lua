@@ -189,6 +189,25 @@ D.SCROLLS = {
         { item = 1712, spell = 8113, value = 7 }, { item = 1181, spell = 8112, value = 3 } } },
 }
 
+-- Buff drinks (user 2026-12-23): alcohol that raises a stat, used like the scrolls. ONE tile, not one per drink: only one
+-- alcohol buff can be up at a time [ref: Classic guides], so any of them counts, and the click drinks your best one.
+-- Best first: item ID -> the buff spell it casts [data: every item whose use spell raises a stat AND makes you drunk,
+-- wowf 1.60.1.71619], `value` = Stamina. 15 min each (the Cream one 45 min). A rank's `skipFor` = classes it's no use to.
+-- Left out: drinks that buff a friend you target (Toasting Goblet, Bubbly Beverage), seated ones (Egg Nog gives Well
+-- Fed), and 5-minute brews (Stormstout, Trogg Brew, Raptor Punch, Keg of Thunderbrew): they'd nag all dungeon long.
+D.DRINKS = {
+    key = "DRINK", iconItem = 21151, ranks = {
+        { item = 227286, spell = 460332, value = 15 },  -- Warmed Rumsey Rum with Cream (+10 Spirit)
+        { item = 21151, spell = 25804, value = 15 },    -- Rumsey Rum Black Label
+        { item = 17048, spell = 20875, value = 10 },    -- Rumsey Rum
+        { item = 18269, spell = 22789, value = 10 },    -- Gordok Green Grog
+        { item = 287972, spell = 25722, value = 10 },   -- Rumsey Rum Dark (soulbound)
+        { item = 21114, spell = 25722, value = 10 },    -- Rumsey Rum Dark
+        { item = 20709, spell = 25037, value = 5 },     -- Rumsey Rum Light
+        { item = 18284, spell = 22790, value = 0, skipFor = { WARRIOR = true } }, -- Kreeg's Stout Beatdown: +25 Spirit, -5 Intellect
+    },
+}
+
 D.HEALTHSTONES = { 5512, 19004, 19005, 5511, 19006, 19007, 5509, 19008, 19009,
                    5510, 19010, 19011, 9421, 19012, 19013 }
 
@@ -200,6 +219,7 @@ D.ICONS = {
     FLASK = "Interface\\Icons\\INV_Potion_62",
     HEALTHSTONE = "Interface\\Icons\\INV_Stone_04",
     SCROLL = "Interface\\Icons\\INV_Scroll_07",
+    DRINK = "Interface\\Icons\\INV_Drink_04",
     DEFENSE_SKILL = "Interface\\Icons\\Ability_Defend",
     NO_SHIELD = "Interface\\Icons\\INV_Shield_06",
     DURABILITY = "Interface\\Icons\\Trade_BlackSmithing",

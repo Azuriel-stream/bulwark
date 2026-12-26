@@ -114,6 +114,166 @@ FT:Define{
     end,
 }
 
+-- Consumables: buff drinks, and where food and the weapon buff are checked (session 76; kb/addons/Bulwark.md "Audit: buff
+-- drinks" / "Audit: where food and the weapon buff are checked"). Only the page's look needs eyes; the rest records by itself.
+
+-- The settings card.
+FT:Define{
+    id = "bwk-cons-page", kind = "ask", title = "Audit: Consumables card",
+    when = function() return NS:IsAreaRunning("audit") end,
+    question = "Open the page and look at the Consumables card (Food, Weapon buff, Elixir or flask, + Scrolls, + Drinks).\n"
+        .. "1. Does nothing overlap, and is no text cut off?\n2. Untick Consumables in the card above: does the whole "
+        .. "Consumables card grey out? Tick it again.",
+    action = { label = "Open the page", fn = function() NS.Window:Open("audit", "checks") end },
+}
+
+-- Plans the tiles as if `overrides` were your settings and nothing gated consumables (solo, resting), without touching
+-- the screen; your settings are put back. Returns the planned tiles by tileKey, or nil when auras can't be read now.
+local function SimulatePlan(overrides)
+    if not NS:IsAreaRunning("audit") or not NS.AuditBar:IsBuilt() then return nil end
+    local helpful = {}
+    if not Utils.ForEachAura("player", "HELPFUL", function(a) helpful[#helpful + 1] = a end) then return nil end
+    local c, saved = NS.db.audit, {}
+    local set = { checkConsumables = true, consumablesInGroup = true, consumablesSolo = true, hideResting = false }
+    for k, v in pairs(overrides) do set[k] = v end
+    for k, v in pairs(set) do saved[k] = c[k]; c[k] = v end
+    local ok, plan = pcall(NS.AuditScanner.BuildPlan, NS.AuditScanner, helpful)
+    for k in pairs(set) do c[k] = saved[k] end
+    if not ok then error(plan, 0) end
+    local byKey = {}
+    for _, item in ipairs(plan.tiles) do byKey[item.tileKey] = item end
+    return byKey
+end
+
+-- "Where", one test per place: every choice, for Food and for the Weapon buff, plans the tile exactly where it should.
+local WHERE_EXPECT = {   -- [instance type] = { [choice] = tile planned? }
+    none  = { all = true, instances = false, raids = false, never = false },
+    party = { all = true, instances = true,  raids = false, never = false },
+    raid  = { all = true, instances = true,  raids = true,  never = false },
+}
+local function WhereTest(def, place)
+    def.kind = "auto"
+    def.when = function()
+        local ok, _, kind = pcall(GetInstanceInfo)   -- not IsInInstance: that's what the feature itself reads
+        return ok and kind == place
+    end
+    def.probe = function(d)
+        d.instance = { pcall(GetInstanceInfo) }
+        d.isInInstance = { pcall(IsInInstance) }
+        d.wrong = {}
+        for where, expected in pairs(WHERE_EXPECT[place]) do
+            for setting, tileKey in pairs({ foodWhere = "CONS:WELL_FED", weaponWhere = "CONS:WEAPON_BUFF" }) do
+                local other = setting == "foodWhere" and "weaponWhere" or "foodWhere"
+                local otherKey = setting == "foodWhere" and "CONS:WEAPON_BUFF" or "CONS:WELL_FED"
+                local tiles = SimulatePlan({ [setting] = where, [other] = "all" })
+                if not tiles then return end
+                if (tiles[tileKey] ~= nil) ~= expected or not tiles[otherKey] then
+                    d.wrong[#d.wrong + 1] = setting .. "=" .. where
+                end
+            end
+        end
+        return #d.wrong == 0 and "pass" or "fail"
+    end
+    return def
+end
+FT:Define(WhereTest({ id = "bwk-where-world", title = "Audit: food / weapon buff where, open world" }, "none"))
+FT:Define(WhereTest({ id = "bwk-where-dungeon", title = "Audit: food / weapon buff where, dungeon" }, "party"))
+FT:Define(WhereTest({ id = "bwk-where-raid", title = "Audit: food / weapon buff where, raid" }, "raid"))
+
+local function DrinkSet() return Utils.ToSet(NS.AuditScanner.DrinkSpells()) end   -- every class's
+
+-- A drink in the bags: planned with + Drinks on, not planned with it off.
+FT:Define{
+    id = "bwk-drinks-tile", kind = "auto", title = "Audit: drink tile when you carry one",
+    when = function()
+        for _, r in ipairs(NS.AuditData.DRINKS.ranks) do
+            if not (r.skipFor and r.skipFor[NS.playerClass]) and (C_Item.GetItemCount(r.item) or 0) > 0 then return true end
+        end
+    end,
+    probe = function(d)
+        local on, off = SimulatePlan({ checkDrinks = true }), SimulatePlan({ checkDrinks = false })
+        if not on or not off then return end
+        local item = on["CONS:DRINK"]
+        d.label, d.item = item and item.label, item and item.action.item
+        d.shownWhenOff = off["CONS:DRINK"] ~= nil
+        return item and not d.shownWhenOff and "pass" or "fail"
+    end,
+}
+
+-- The drink tile clicked (Requests:OnClick): within 8 s a drink's buff is up and the tile is gone. A click with no buff
+-- can be a cancelled drink, so only the third one fails; a buff with the tile still there fails at once.
+FT:Define{
+    id = "bwk-drinks-click", kind = "auto", title = "Audit: drink tile click",
+    onSaw = function(d, st, entry)
+        if InCombatLockdown() then return end    -- buffs can't be read in combat
+        st.clickAt = GetTime()
+        d.label, d.item = entry.label, entry.action.item
+    end,
+    when = function(_, st) return st.clickAt ~= nil end,
+    probe = function(d, st)
+        local drinks, buff = DrinkSet(), nil
+        if not Utils.ForEachAura("player", "HELPFUL", function(a)
+            local left = (a.expirationTime or 0) - GetTime()
+            if drinks[a.spellId] and left > 60 then buff = a.spellId end   -- a fresh one, not the copy about to run out
+        end) then return end
+        local gone = true
+        for _, tile in ipairs(NS.AuditBar:GetTiles()) do
+            if tile.item and tile.item.key == "DRINK" and tile:IsShown() and tile:GetAlpha() > 0 then gone = false end
+        end
+        d.buff, d.tileGone = buff, gone
+        if buff and gone then return "pass" end
+        if GetTime() - st.clickAt < 8 then return end
+        st.clickAt = nil
+        if buff then return "fail" end
+        d.misses = (d.misses or 0) + 1
+        return d.misses >= 3 and "fail" or nil
+    end,
+}
+
+-- Stacking, from every aura scan: a drink's buff and `others` both up for 2 s = pass (they stack); one of them arriving as
+-- the other, not about to run out, disappears = fail (it's replaced; d.lost says which). `counts` = the others that prove
+-- stacking (Stamina ones); the rest are only noted.
+local function StackTest(def, others, counts)
+    def.kind = "auto"
+    def.onSaw = function(d, st, helpful)
+        local drinks, now = DrinkSet(), GetTime()
+        local cur = { at = now }
+        for _, a in ipairs(helpful) do
+            local slot = drinks[a.spellId] and "drink" or others[a.spellId] and "other"
+            if slot then cur[slot] = { id = a.spellId, name = a.name, expires = a.expirationTime or 0 } end
+        end
+        local prev = st.prev
+        st.prev = cur
+        if cur.drink and cur.other then
+            d.both = { drink = cur.drink.id, other = cur.other.id, otherName = cur.other.name }
+            if not counts[cur.other.id] then st.bothSince = nil return end
+            st.bothSince = st.bothSince or now
+            return now - st.bothSince >= 2 and "pass" or nil
+        end
+        st.bothSince = nil
+        if not prev or now - prev.at > 10 then return end    -- a fight or a loading screen in between proves nothing
+        local function Replaced(new, old)
+            return cur[new] and not prev[new] and prev[old] and not cur[old]
+                and (prev[old].expires == 0 or prev[old].expires > now + 5)
+        end
+        for new, old in pairs({ drink = "other", other = "drink" }) do
+            if Replaced(new, old) then
+                d.lost = { lost = prev[old].id, lostName = prev[old].name, replacedBy = cur[new].id }
+                return "fail"
+            end
+        end
+    end
+    return def
+end
+
+-- Well Fed: the foods that raise Stamina count [data: SpellEffect, wowf 1.60.1.71619].
+FT:Define(StackTest({ id = "bwk-drinks-food", title = "Audit: does a drink stack with Stamina food?" },
+    Utils.ToSet(NS.AuditData.WELL_FED), Utils.ToSet({ 19705, 19706, 19708, 19709, 19710, 19711, 24870, 1225778, 1225779,
+        1225780, 1225782, 1248406, 25661 })))
+local STAMINA_SCROLLS = Utils.ToSet({ 12178, 8101, 8100, 8099 })
+FT:Define(StackTest({ id = "bwk-drinks-scroll", title = "Audit: does a drink stack with a Scroll of Stamina?" },
+    STAMINA_SCROLLS, STAMINA_SCROLLS))
+
 -- =========================================================================
 -- Open facts (kb/testing.md section 3): recorded, nothing to answer
 -- =========================================================================

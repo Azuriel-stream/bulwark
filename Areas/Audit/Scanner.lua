@@ -179,10 +179,10 @@ function Scanner.MoveBlessing(index, direction)
     list[index], list[target] = list[target], list[index]
 end
 
--- Your best scroll of a kind that you can use (level) and carry, or nil.
-local function BestScroll(def)
+-- Your best scroll of a kind (or drink) that you can use (level, class) and carry, or nil.
+local function BestRank(def, class)
     for _, rank in ipairs(def.ranks) do
-        if (C_Item.GetItemCount(rank.item) or 0) > 0 then
+        if not (rank.skipFor and rank.skipFor[class]) and (C_Item.GetItemCount(rank.item) or 0) > 0 then
             local ok, usable = pcall(C_Item.IsUsableItem, rank.item)
             if not ok or usable then return rank end
         end
@@ -205,7 +205,7 @@ function Scanner.ScrollTiles(class, solo, byId)
         local covered = (def.skipFor and def.skipFor[class])
             or (g and not solo and Roster:Count(g.provider, g.subgroupOnly) > 0) -- the group tile asks them instead
             or (g and FindAura(byId, MergeIds(g.ids, g.greater)) ~= nil)        -- the class buff is already on you
-        local rank = not covered and BestScroll(def)
+        local rank = not covered and BestRank(def, class)
         if rank then
             local spells = {}
             for _, r in ipairs(def.ranks) do spells[#spells + 1] = r.spell end
@@ -222,11 +222,50 @@ function Scanner.ScrollTiles(class, solo, byId)
     return out
 end
 
+-- Buff spells of the drinks that are of use to this class (the tile's live slot watches the same ones; Bar.lua).
+function Scanner.DrinkSpells(class)
+    local ids = {}
+    for _, r in ipairs(D.DRINKS.ranks) do
+        if not (r.skipFor and r.skipFor[class]) then ids[#ids + 1] = r.spell end
+    end
+    return ids
+end
+
+-- The drink tile (Data.lua D.DRINKS), or nil when you carry none. Any drink's buff counts. Click = drink your best one.
+function Scanner.DrinkTile(class, byId)
+    local rank = BestRank(D.DRINKS, class)
+    if not rank then return nil end
+    local idSet = Utils.ToSet(Scanner.DrinkSpells(class))
+    local name = C_Item.GetItemNameByID(rank.item)
+    return {
+        tileKey = "CONS:DRINK", key = "DRINK",
+        label = (type(name) == "string" and name) or L["DRINK"], hint = "HINT_DRINK",
+        ids = idSet, warn = CONSUMABLE_WARN, expiresAt = ExpiryOf(FindAura(byId, idSet)),
+        action = { type = "item", item = "item:" .. rank.item, unit = "player" },
+    }
+end
+
+local function InstanceKind()
+    local inInstance, kind = IsInInstance()
+    return inInstance and kind or nil
+end
+
+-- Where a consumable is checked (audit.foodWhere / weaponWhere; user 2026-12-23): "all", "instances" (dungeons and
+-- raids), "raids" or "never". On top of the In a group / Solo choice. An unknown value counts as "all".
+function Scanner.CheckedHere(where)
+    if where == "never" then return false end
+    if where == "raids" then return InstanceKind() == "raid" end
+    if where == "instances" then
+        local kind = InstanceKind()
+        return kind == "party" or kind == "raid"
+    end
+    return true
+end
+
 -- Item tiles (Data.lua D.ITEMS): in a dungeon or raid, carrying the item, its buff missing or about to run out.
 function Scanner.ItemTiles(c, byId)
     local out = {}
-    local inInstance, kind = IsInInstance()
-    if not inInstance or (kind ~= "party" and kind ~= "raid") then return out end
+    if not Scanner.CheckedHere("instances") then return out end
     for _, def in ipairs(D.ITEMS) do
         if c[def.opt] and (C_Item.GetItemCount(def.item) or 0) > 0 then
             local name = C_Item.GetItemNameByID(def.item)
@@ -365,22 +404,26 @@ function Scanner:BuildPlan(helpful)
             tiles[#tiles + 1] = item
             return item
         end
-        local fed = Consumable("WELL_FED", D.WELL_FED)
-        if fed.expiresAt == nil then
+        local fed = Scanner.CheckedHere(c.foodWhere) and Consumable("WELL_FED", D.WELL_FED)
+        if fed and fed.expiresAt == nil then
             for _, aura in ipairs(helpful or {}) do
                 if aura.name == L["WELL_FED"] then fed.expiresAt = ExpiryOf(aura) break end
             end
         end
         if c.consumableLevel == 2 then Consumable("ELIXIR", D.ELIXIRS) elseif c.consumableLevel == 3 then Consumable("FLASK", D.FLASKS) end
-        local weapon = Consumable("WEAPON_BUFF", {})
-        local hasEnchant, secondsLeft = MainHandEnchant()
-        if hasEnchant then
-            weapon.expiresAt = secondsLeft > 0 and (GetTime() + secondsLeft) or 0
+        if Scanner.CheckedHere(c.weaponWhere) then
+            local weapon = Consumable("WEAPON_BUFF", {})
+            local hasEnchant, secondsLeft = MainHandEnchant()
+            if hasEnchant then
+                weapon.expiresAt = secondsLeft > 0 and (GetTime() + secondsLeft) or 0
+            end
         end
         -- Scrolls (user 2026-11-22): same in a group / solo choice
         if c.checkScrolls then
             for _, item in ipairs(Scanner.ScrollTiles(class, solo, byId)) do tiles[#tiles + 1] = item end
         end
+        -- Buff drinks (user 2026-12-23): same
+        if c.checkDrinks then tiles[#tiles + 1] = Scanner.DrinkTile(class, byId) end
     end
 
     -- Items with a buff for dungeons and raids (Elemental Attractor): solo too, own switches
@@ -420,6 +463,8 @@ function Scanner:Scan()
     end
     self.plan = self:BuildPlan(helpful)
     NS.AuditGratitude:Check(helpful)
+    NS.FieldTests:Saw("bwk-drinks-food", helpful)
+    NS.FieldTests:Saw("bwk-drinks-scroll", helpful)
     NS.AuditBar:Apply(self.plan)
 end
 

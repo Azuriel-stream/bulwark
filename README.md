@@ -74,10 +74,13 @@ all good. Each tile shows the live buff and timer even in combat.
   arrives, the caster gets a thank-you whisper. Requests name the one player who can answer (or the class, plural,
   when several can) and speak in your race's voice: each of Forever's races, High Order and Windshaper Skyborne
   included, has its own lines (Audit > Checks > Messages; off = plain lines).
-- **Consumables:** Well Fed and the weapon buff, optionally an elixir or a flask; click to open your bags.
+- **Consumables:** Well Fed and the weapon buff, optionally an elixir or a flask; click to open your bags. Food and the
+  weapon buff each have their own "where": everywhere, dungeons and raids, raids only or never (Audit > Checks).
 - **Scrolls:** a scroll in your bags for a buff nobody in the group gives you (Stamina without a priest; Intellect
   and Spirit for paladins without a mage or priest; Strength, Agility and Protection always); click to use your best
   one on yourself.
+- **Drinks:** a drink that raises Stamina in your bags (any Rumsey Rum, Gordok Green Grog; Kreeg's Stout Beatdown for
+  paladins) while no drink's buff is up; click to drink your best one.
 - **Elemental Attractor:** in a dungeon or raid with it in your bags, a tile while Magical Awareness is missing (or in its
   last minute); click to use it (Audit > Items).
 - **Healthstone:** when a warlock is in the group and you carry none.
