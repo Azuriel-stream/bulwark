@@ -644,20 +644,6 @@ function Briefing.ReadMeter()
         local list = okS and Plain(src, "table") and src.combatSpells
         return Plain(list, "table") and list or {}
     end
-    if NS.FieldTests:IsOn() then    -- field test brief-group-meter: are the other members' rows readable?
-        local others, othersWithRows = 0, 0
-        for _, m in ipairs(MK.Team:Members()) do
-            if m.unit ~= "player" then
-                others = others + 1
-                if #Spells(m.unit, T.DamageTaken) > 0 or #Spells(m.unit, T.Interrupts) > 0 then
-                    othersWithRows = othersWithRows + 1
-                end
-            end
-        end
-        if others > 0 then
-            NS.FieldTests:Saw("brief-group-meter", { others = others, othersWithRows = othersWithRows })
-        end
-    end
     for _, m in ipairs(MK.Team:Members()) do
         -- Hits: the enemy's name comes with each spell. A summoned creature's hits are listed under its owner
         -- (unitName) with the creature in creatureName [docs: Blizzard_DamageMeter formats "spell (creature)" for

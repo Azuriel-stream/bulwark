@@ -13,8 +13,23 @@ return function(sim, t)
     local function answer(w, i) select(1, popup(w)).answers[i]:Click() end
     -- a test-only question that is ready at once (the real any-time ones were confirmed and removed)
     local function pageTest(s)
-        -- the real any-time question would come first: make it wait (drop this line when bwk-cons-page is retired)
-        FT(s):Define{ id = "bwk-cons-page", kind = "ask", title = "Consumables card", question = "" }
+        -- polled in and out of combat, done once both were seen (shaped like the retired fact-raidtarget-marked)
+        FT(s):Define{ id = "zz-both", kind = "auto", title = "Both states", inCombat = true,
+            when = function() return true end,
+            probe = function(d)
+                d[s.env.InCombatLockdown() and "inCombat" or "outOfCombat"] = true
+                return d.inCombat and d.outOfCombat
+            end }
+        -- counts pulls across sessions (shaped like the retired audit-combat-boundary)
+        FT(s):Define{ id = "zz-pulls", kind = "auto", title = "Pulls", events = {
+            PLAYER_REGEN_DISABLED = function()
+                local p = FT(s):Progress("zz-pulls")
+                p.pulls = (p.pulls or 0) + 1
+            end,
+            PLAYER_REGEN_ENABLED = function(d)
+                d.pulls = FT(s):Progress("zz-pulls").pulls
+                if (d.pulls or 0) >= 30 then return "pass" end
+            end } }
         FT(s):Define{ id = "zz-page", kind = "ask", title = "Page check", when = function() return true end,
             question = "Open the Mana break page: is it there?",
             action = { label = "Open the page", fn = function() s.env.Bulwark.Window:Open("audit", "mana") end } }
@@ -57,11 +72,11 @@ return function(sim, t)
     t.ok(not asking(w), "popup closed after the answer")
 
     ------------------------------------------------------------------ an auto fact: no popup, recorded by itself
-    t.ok(results(w)["fact-raidtarget-marked"] == nil, "raid mark fact waits for the in-combat reading too")
+    t.ok(results(w)["zz-both"] == nil, "waits for the in-combat reading too")
     w:EnterCombat(); w:Advance(4); w:LeaveCombat()
-    local mark = results(w)["fact-raidtarget-marked"]
-    t.eq(mark and mark.status, "auto", "raid mark fact recorded after an in-combat reading")
-    t.ok(not asking(w) or asking(w) ~= "fact-raidtarget-marked", "auto facts never ask")
+    local mark = results(w)["zz-both"]
+    t.eq(mark and mark.status, "auto", "recorded after an in-combat reading")
+    t.ok(not asking(w) or asking(w) ~= "zz-both", "auto facts never ask")
 
     ------------------------------------------------------------------ Saw: an ask test reported by feature code
     -- (fixture "zz-drink", shaped like the retired mana-healer-prompt: ManaBreak reported the healer drinking)
@@ -149,12 +164,14 @@ return function(sim, t)
     t.eq(FT(g).Clean(g.newSecret("mana"), 0), "<secret>", "a secret is saved as <secret>")
     t.eq(FT(g).Clean({ a = { b = g.newSecret("x") } }, 0).a.b, "<secret>", "nested secret cleaned")
 
-    ------------------------------------------------------------------ combat boundary: 30 pulls without the error
+    ------------------------------------------------------------------ progress counted over 30 pulls
     for _ = 1, 30 do
         g:EnterCombat(); g:Advance(1); g:LeaveCombat(); g:Advance(1)
     end
-    t.eq(results(g)["audit-combat-boundary"] and results(g)["audit-combat-boundary"].status, "pass",
-        "30 pulls without the aura error: pass")
+    t.eq(results(g)["zz-pulls"] and results(g)["zz-pulls"].status, "pass",
+        "30 pulls: pass")
+
+    t.eq(g.env.BulwarkDB.fieldTests.progress["zz-pulls"], nil, "progress cleared once recorded")
 
     ------------------------------------------------------------------ a broken test is recorded, not repeated
     FT(g):Define{ id = "zz-broken", kind = "auto", title = "Broken", when = function() error("boom") end }
