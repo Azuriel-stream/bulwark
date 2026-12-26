@@ -34,7 +34,8 @@ MK.DefaultConfig = {
     -- Learned mobs, per zone: [zone] = { names = { [name] = entry }, sigs = { [signature] = entry } }
     -- entry = { prio = 1-9, type = "TANK"|"CC"|"IGNORE", icon = 1-8 (optional fixed icon), class, note, levels }
     mobs = {},
-    -- bossPrioRaised = { [zone] = { [name] = old prio } }: the one-time boss priority raise is done (MobDB.RaiseBosses)
+    -- bossPrioRaised = { [zone] = { [name] = old prio } }: the one-time boss priority raise is done (MobDB.RaiseBosses);
+    -- bossPrioRound = which round of it. slurredDropped = { [zone] = { [name] = entry } }: drunk names cleaned up (DropSlurred)
     keysMoved = false,      -- the old TankMarkForever key bindings were moved to Bulwark's buttons (Keys.lua)
 }
 

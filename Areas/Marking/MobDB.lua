@@ -286,7 +286,7 @@ end
 
 -- A plate's name was learned: add its name entry (settings from the body entry it matched).
 local function OnLearned(rec)
-    if not rec or not rec.learnedName then return end
+    if not rec or not rec.learnedName or rec.learnedUnsure then return end
     MobDB:AdoptName(rec.learnedName, { rec.sig, rec.sigBase },
         Rules.RoleTierPrio(Rules.RoleFromPower(rec.power), rec.tier), rec.level)
 end
@@ -325,15 +325,17 @@ local function IsTrashDefault(name, instanceID, prio)
     return false
 end
 
+-- done: { [zone] = { [name] = ... } } raised before, not looked at again.
 -- Returns raised, kept: { [zone] = { [name] = its old priority } } and their counts.
-function MobDB.RaiseBosses(mobs)
+function MobDB.RaiseBosses(mobs, done)
     local raised, kept, nRaised, nKept = {}, {}, 0, 0
     for zone, data in pairs(mobs) do
         local id = ZoneInstance(zone, data)
         for name, entry in pairs(id and data.names or {}) do
             local facts = MK.Plates.FactsByName(id, name)
             local prio = tonumber(entry.prio)
-            if facts and facts.boss and prio ~= 1 then
+            local before = done and done[zone] and done[zone][name]
+            if facts and facts.boss and prio ~= 1 and not before then
                 if entry.type == "TANK" and prio and IsTrashDefault(name, id, prio) then
                     raised[zone] = raised[zone] or {}
                     raised[zone][name], nRaised = prio, nRaised + 1
@@ -361,10 +363,20 @@ local function PrintBosses(list)
     end
 end
 
+-- Round 2 (also 2026-12-26): Stratholme's bosses had the wrong names in the data the first time (Willey Hopebreaker for Cannon
+-- Master Willey), so they were missed. Bosses raised in round 1 are skipped, and the kept ones aren't listed again.
+local RAISE_ROUND = 2
 local function RaiseBossesOnce()
-    if MK.db.bossPrioRaised then return end
-    local raised, kept, nRaised, nKept = MobDB.RaiseBosses(MK.db.mobs)
-    MK.db.bossPrioRaised = raised   -- the old priorities, in case they're wanted back
+    if (MK.db.bossPrioRound or (MK.db.bossPrioRaised and 1) or 0) >= RAISE_ROUND then return end
+    local before = MK.db.bossPrioRaised
+    local raised, kept, nRaised, nKept = MobDB.RaiseBosses(MK.db.mobs, before)
+    if before then nKept = 0 end
+    local all = before or {}        -- the old priorities, in case they're wanted back
+    for zone, names in pairs(raised) do
+        all[zone] = all[zone] or {}
+        for name, prio in pairs(names) do all[zone][name] = prio end
+    end
+    MK.db.bossPrioRaised, MK.db.bossPrioRound = all, RAISE_ROUND
     if nRaised + nKept == 0 then return end
     C_Timer.After(6, function()
         if nRaised > 0 then MK:Print(L["BOSSES_RAISED"], nRaised); PrintBosses(raised) end
@@ -372,8 +384,53 @@ local function RaiseBossesOnce()
     end)
 end
 
+-- One time (2026-12-26): names learned from a whisper the client slurred (Learn.Sober; new ones aren't saved any more).
+-- With the clean name saved too, the slurred entry goes; else it takes the clean name. Without " ...hic!" it's only a slur if
+-- the data doesn't know it and a saved name in the zone is it with fewer sh.
+-- Returns { [zone] = { [slurred name] = its entry } } and the slurred names, A-Z.
+function MobDB.DropSlurred(mobs)
+    local Learn = MK.Learn
+    local dropped, list = {}, {}
+    for zone, data in pairs(mobs) do
+        local names, clean, id = data.names or {}, {}, ZoneInstance(zone, data)
+        for name in pairs(names) do
+            local stripped, hic = Learn.StripHic(name)
+            local others = {}
+            for other in pairs(names) do
+                local _, otherHic = Learn.StripHic(other)
+                if not otherHic and #other < #stripped then others[other] = true end
+            end
+            if hic then
+                clean[name] = names[stripped] and stripped or (Learn.Sober(name, id, others))
+            elseif not Learn.IsDataName(id, name) then
+                for other in pairs(others) do
+                    if Learn.SlurKey(other) == Learn.SlurKey(name) then clean[name] = other end
+                end
+            end
+        end
+        for name, to in pairs(clean) do
+            dropped[zone] = dropped[zone] or {}
+            dropped[zone][name] = names[name]
+            names[to] = names[to] or names[name]
+            names[name] = nil
+            table.insert(list, name)
+        end
+    end
+    table.sort(list)
+    return dropped, list
+end
+
+local function DropSlurredOnce()
+    if MK.db.slurredDropped then return end
+    local dropped, list = MobDB.DropSlurred(MK.db.mobs)
+    MK.db.slurredDropped = dropped  -- the entries, in case one was a real name
+    if #list == 0 then return end
+    C_Timer.After(6, function() MK:Print(L["SLURRED_DROPPED"], #list, table.concat(list, ", ")) end)
+end
+
 function MobDB:OnInitialize()
     MobDB.MigrateTypes(MK.db.mobs)
+    DropSlurredOnce()
     RaiseBossesOnce()
     local merged = MobDB:MigrateModelSigs()
     if #merged > 0 then

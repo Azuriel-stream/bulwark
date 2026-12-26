@@ -54,17 +54,19 @@ return function(sim, t)
 
     -- Classic dungeons, logs first: the name on Forever, mobs the 1.12 DB has no casts for, no objects or quest NPCs.
     local strat = MK.MobAbilities[329]
-    t.ok(strat["Risen Conjuror"] and not strat["Crimson Conjuror"], "renamed on Forever: found by the new name only")
-    t.ok(strat["Willey Hopebreaker"] and strat["Willey Hopebreaker"].boss, "renamed boss keeps his data")
+    t.ok(strat["Crimson Conjuror"] and not strat["Risen Conjuror"], "the game's name, not the logs' (Retail's)")
+    t.ok(strat["Cannon Master Willey"] and strat["Cannon Master Willey"].boss, "bosses too")
+    t.ok(strat["Crimson Conjuror"].stun and #strat["Crimson Conjuror"].ids > 0, "with what the logs know about it")
+    t.ok(strat["Ezra Grimm"] and not strat["Fras Siabi"], "a logs' name met in play counts")
     t.ok(strat["Ramstein the Gorger"] and MK.MobAbilities[43]["Mutanus the Devourer"], "bosses only the logs have")
     t.ok(MK.MobAbilities[349]["Sister of Celebrian"] and not MK.MobAbilities[349]["Sister of Celebras"], "a name met in play stays")
-    local old, new = 0, 0      -- names by body, used while names are hidden, must match the ability data's names
+    local logs, game = 0, 0      -- names by body, used while names are hidden, must match the ability data's names
     for _, variants in pairs(MK.InstanceMobs[329]) do
         for _, v in ipairs(variants) do
-            if v:find("Crimson Conjuror", 1, true) then old = old + 1 elseif v:find("Risen Conjuror", 1, true) then new = new + 1 end
+            if v:find("Crimson Conjuror", 1, true) then game = game + 1 elseif v:find("Risen Conjuror", 1, true) then logs = logs + 1 end
         end
     end
-    t.ok(old == 0 and new > 0, "the instance data uses the Forever names too")
+    t.ok(logs == 0 and game > 0, "the instance data uses the game's names too")
     t.eq(strat["Ash'ari Crystal"], nil, "objects aren't mobs")
     t.eq(MK.MobAbilities[229]["Acride"], nil, "quest NPCs aren't mobs")
 

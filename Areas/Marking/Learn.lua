@@ -34,7 +34,9 @@ function Learn.Parse(text)
     local tag, after = rest:match("^{([^}]*)}(.*)$")
     if tag then
         local tags = ICON_TAG_LIST
-        icon = tonumber(tag:match("^[rR][tT](%d)$")) or (type(tags) == "table" and tags[tag:lower()]) or 0
+        local word = tag:lower()
+        icon = tonumber(word:match("^rt(%d)$"))
+            or (type(tags) == "table" and (tags[word] or tags[(word:gsub("sh+", "s"))])) or 0   -- "{shkull}": drunk, below
         rest = after
     end
     local name = strtrim(rest)
@@ -44,6 +46,68 @@ end
 
 function Learn.IsOurs(text)
     return type(text) == "string" and not Utils.IsSecret(text) and text:find("^BWK~%d+~") ~= nil
+end
+
+-- Drunk, the client slurs what you say, our whisper too: some s become sh, and " ...hic!" may follow (SLURRED_SPEECH
+-- [data]); "Skeletal Shervant" and "Crimson Guardsman ...hic!" were saved as mobs [in-game 2026-12-25]. No API tells
+-- whether you're drunk, and plenty of real names have an sh. So a name counts as heard right when it's known, or has
+-- nothing that slurring leaves behind; else the one known name it can be a slur of; else it's shown but not saved
+-- (sure = false): the damage meter gives the clean name after the pull.
+local HIC = "...hic!"
+
+-- "Skeletal Shervant ...hic!" -> "Skeletal Shervant", true
+function Learn.StripHic(name)
+    local slurred = _G["SLURRED_SPEECH"]
+    local suffix = strtrim(((type(slurred) == "string" and slurred or HIC):gsub("%%s", "")))
+    if suffix ~= "" and #name > #suffix and name:sub(-#suffix) == suffix then
+        return strtrim(name:sub(1, -#suffix - 1)), true
+    end
+    return name, false
+end
+
+-- The same for a name and every slur of it.
+function Learn.SlurKey(name)
+    return (name:lower():gsub("sh+", "s"))
+end
+
+local dataNames = {}    -- [instanceID] = { [name] = true }, from both data files (built once per instance)
+local function DataNames(instanceID)
+    if not instanceID then return {} end
+    if not dataNames[instanceID] then
+        local set = {}
+        for _, variants in pairs(MK.InstanceMobs and MK.InstanceMobs[instanceID] or {}) do
+            for _, v in ipairs(variants) do
+                local row = MK.Rules.ParseVariant(v)
+                if row and row.name then set[row.name] = true end
+            end
+        end
+        for name in pairs(MK.MobAbilities and MK.MobAbilities[instanceID] or {}) do set[name] = true end
+        dataNames[instanceID] = set
+    end
+    return dataNames[instanceID]
+end
+
+function Learn.IsDataName(instanceID, name) return DataNames(instanceID)[name] == true end
+
+-- heard: a name from the whisper; saved: the zone's name entries. Returns the name to use, and whether it's sure.
+function Learn.Sober(heard, instanceID, saved)
+    local data = DataNames(instanceID)
+    saved = saved or {}
+    local name, hic = Learn.StripHic(heard)
+    if data[name] or saved[name] then return name, true end
+    local key = Learn.SlurKey(name)
+    if not hic and not name:lower():find("sh", 1, true) then return name, true end
+    local match
+    for _, set in ipairs({ data, saved }) do
+        for known in pairs(set) do
+            if known ~= match and Learn.SlurKey(known) == key then
+                if match then return name, false end    -- could be either
+                match = known
+            end
+        end
+    end
+    if match then return match, true end
+    return name, false
 end
 
 -- The name a mob goes by in announcements: readable name (open world), learned name, unique offline data name.
@@ -155,9 +219,13 @@ local function OnEcho(text)
     local rec = entry.rec
     if GetTime() - entry.at > PENDING_TTL or MK.Plates.records[rec.token] ~= rec then return end   -- plate gone/reused
     if not name then return end
+    local heard, sure = name, nil
+    name, sure = Learn.Sober(heard, MK.Plates.instanceID, MK:GetZoneMobs(MK.Plates.zone).names)
     rec.learnedName, rec.learnedIcon, rec.learnedEpoch = name, icon, entry.epoch
+    rec.learnedUnsure = not sure or nil     -- MobDB doesn't save it
     MK.Plates.Identify(rec)            -- its own type, immunities and boss flag instead of the body's
     Learn.Claim(rec, icon, entry.at)   -- the time it was asked: a mark change after that is newer
+    if name ~= heard or not sure then MK:Debug("learn: heard \"%s\"%s", heard, sure and "" or " (not sure, not saved)") end
     MK:Debug("learn: %s = %s%s", rec.token, name, icon > 0 and (" (mark " .. icon .. ")") or "")
     MK:Fire("MOB_LEARNED", rec)
 end
@@ -206,24 +274,18 @@ end
 -- Is this EnemyDamageTaken row a player rather than a mob? A mind-controlled group member is hostile, so the group's
 -- hits on them put them in the enemy list (Krol'dok Stronghold, "Dragon Thunder" recorded as a mob, 2026-11-22).
 -- Mobs carry a creature ID [in-game: every probed row had one]; players never do (Blizzard_DamageMeter's
--- DamageMeterEntry: isCreature = sourceCreatureID ~= nil). Also: a readable Player- GUID, or a group member's name.
-local function Skipped(src, why)
-    NS.FieldTests:Saw("mark-charmed-row", { why = why, name = src.name, guid = src.sourceGUID,
-        creatureID = src.sourceCreatureID, class = src.classFilename })
-    return true
-end
-
+-- DamageMeterEntry: isCreature = sourceCreatureID ~= nil) [in-game 2026-12-22: a charmed paladin's row had none]. Also: a readable Player- GUID, or a group member's name.
 function Learn.IsPlayerRow(src)
     if src.isLocalPlayer == true then return true end
     local id = src.sourceCreatureID
-    if Utils.IsSecret(id) or id == nil then return Skipped(src, "no creature ID") end
+    if Utils.IsSecret(id) or id == nil then return true end
     local guid = src.sourceGUID
     if type(guid) == "string" and not Utils.IsSecret(guid) and guid:find("^Player%-") then
-        return Skipped(src, "player GUID")
+        return true
     end
     local name = src.name
     for _, m in ipairs(MK.Team:Members()) do
-        if name == m.short or name == m.name then return Skipped(src, "group member name") end
+        if name == m.short or name == m.name then return true end
     end
     return false
 end
