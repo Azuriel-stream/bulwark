@@ -12,7 +12,7 @@ local L, Utils = MK.L, MK.Utils
 
 -- "11986;heal;3000;allyhp;24;24;" -> { id, kind, cast (ms), trigger, rmin, rmax (s), channel, area, kicked, arg, damage }
 -- damage = what one cast does to the group before armour and resistance (game data; 0 = unknown): only to compare casts.
--- Flag M takes over a player (mind control).
+-- Flags M takes over a player (mind control), O heals others (not only itself), W strikes everyone around it (Whirlwind, Trample).
 -- Flags: C channelled, A area, K players interrupted it in Warcraft Logs runs (Forever dungeons), N kicks fail on it
 -- (the game's data: no silence prevention type; a stun or a kill still stops it), F fear, charm or sleep (a shaman's
 -- Tremor Totem removes it), U unstoppable: an instant channel that stuns, fears or confuses everyone around it as it
@@ -40,6 +40,7 @@ function Abilities.ParseSpell(s)
         unstoppable = quick or flags:find("U", 1, true) ~= nil, quick = quick, anyhit = flags:find("H", 1, true) ~= nil,
         dispel = DISPEL_TYPE[flags:match("[1-4]")], worthDispel = flags:find("D", 1, true) ~= nil,
         tremor = flags:find("F", 1, true) ~= nil, arg = tonumber(arg),
+        healsOthers = flags:find("O", 1, true) ~= nil, strikesAround = flags:find("W", 1, true) ~= nil,
         mindControl = flags:find("M", 1, true) ~= nil, damage = tonumber(damage) or 0,
     }
 end
@@ -140,6 +141,47 @@ function Abilities.Danger(entry)
     return sum
 end
 
+-- Danger by name: its casts plus its melee. Melee (MK.MobMelee: damage per second before armour, so the same scale whoever it
+-- hits) counts as 10 s of swings on a tank in plate, who takes about 40 % of it (Stratholme combat log).
+local MELEE_WEIGHT = 10 * 0.4
+function Abilities.DangerOf(name, instanceID)
+    local melee = MK.MobMelee and MK.MobMelee[instanceID] and MK.MobMelee[instanceID][name] or 0
+    return math.floor(Abilities.Danger((Abilities.Find(name, instanceID))) + melee * MELEE_WEIGHT + 0.5)
+end
+
+-- What a mob is for the kill order: "HEALER" (heals others in the fight; a heal cast on low own health is for itself, and one any hit
+-- ends doesn't count), "WHIRL"
+-- (melee that strikes everyone around it), else the role its power type gives (Rules.RoleFromPower). Only by the data of
+-- this instance: the same name elsewhere can be another mob.
+function Abilities.Role(name, instanceID, powerRole)
+    local entry, _, where = Abilities.Find(name, instanceID)
+    if not entry or where ~= instanceID then return powerRole end
+    local around
+    for _, s in ipairs(entry) do
+        local spell = Abilities.ParseSpell(s)
+        if spell and not Abilities.OUT_OF_FIGHT[spell.trigger] then
+            if spell.healsOthers and spell.trigger ~= "hp" and not spell.anyhit then return "HEALER" end
+            around = around or spell.strikesAround
+        end
+    end
+    return around and powerRole == "MELEE" and "WHIRL" or powerRole
+end
+
+-- Does it have a cast worth stopping that no kick stops (kick-proof, or the mob is immune)? Heals, crowd control and summons;
+-- a damage cast only on a caster. Marking gives such a mob the CC mark first.
+function Abilities.Unkickable(name, instanceID, caster)
+    local entry, _, where = Abilities.Find(name, instanceID)
+    if not entry or where ~= instanceID then return false end
+    for _, spell in ipairs(Abilities.Spells(entry)) do
+        if not Abilities.OUT_OF_FIGHT[spell.trigger] and Abilities.Interruptible(spell) and not Abilities.Kickable(spell)
+            and not spell.anyhit and (spell.channel or spell.cast >= QUICK_CAST)
+            and (spell.kind == "heal" or spell.kind == "cc" or spell.kind == "summon" or (caster and spell.kind == "dmg")) then
+            return true
+        end
+    end
+    return false
+end
+
 -- Which mobs of an instance cast a spell, by the data: { [mob name] = true } or nil.
 local owners = {}
 function Abilities.Casters(instanceID, spellID)
@@ -180,7 +222,8 @@ function Abilities.Describe(spell)
     else
         parts[#parts + 1] = L["ABIL_INSTANT"]
     end
-    if spell.area then parts[#parts + 1] = L["ABIL_AREA"] end
+    if spell.strikesAround then parts[#parts + 1] = L["ABIL_AROUND"]
+    elseif spell.area then parts[#parts + 1] = L["ABIL_AREA"] end
     local trig = L["ABIL_TRIG_" .. spell.trigger]
     if trig == "ABIL_TRIG_" .. spell.trigger then trig = spell.trigger end   -- no text for it: show the code
     if trig ~= "" then parts[#parts + 1] = trig:find("%%d") and string.format(trig, spell.arg or 0) or trig end

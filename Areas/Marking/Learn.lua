@@ -267,7 +267,8 @@ function Learn.FromMeterRow(instanceID, name, classification)
     local tier = (facts and facts.boss) and "boss" or classification or "normal"
     local sigs = {}
     for _, d in ipairs(rows) do table.insert(sigs, MK.Rules.Signature(nil, tier, d.power, d.model)) end
-    local prio = MK.Rules.RoleTierPrio(MK.Rules.RoleFromPower(first and first.power), tier)
+    local role = MK.Abilities.Role(name, instanceID, MK.Rules.RoleFromPower(first and first.power))
+    local prio = MK.Rules.RoleTierPrio(role, tier)
     return sigs, prio, first and first.level
 end
 

@@ -42,14 +42,14 @@ return function(_, t)
     local MK = sim.env.Bulwark.Marking
     sim:Advance(2)
     local sigs = MK.db.mobs["Test Zone"].sigs
-    t.eq(sigs["elite|MANA|126239"] and sigs["elite|MANA|126239"].prio, 2, "shaman recorded, caster prio")
+    t.eq(sigs["elite|MANA|126239"] and sigs["elite|MANA|126239"].prio, 1, "shaman recorded, healer prio")
     t.eq(sigs["elite|RAGE|126239"] and sigs["elite|RAGE|126239"].prio, 4, "trogg recorded, melee prio")
     t.eq(sigs["boss|RAGE|126239"] and sigs["boss|RAGE|126239"].prio, 1, "boss recorded on its own")
     t.eq(MK.MobDB.LevelText(sigs["elite|RAGE|126239"]), "13-15", "both troggs' levels noted, Oggleflint's not")
     local n = 0
     for _ in pairs(sigs) do n = n + 1 end
     t.eq(n, 4, "critter skipped, no duplicates (3 recorded + the saved worm)")
-    t.eq(count(sim.output, "Recorded: Ragefire Shaman (prio 2)"), 1, "one chat line per new mob, named from the data")
+    t.eq(count(sim.output, "Recorded: Ragefire Shaman (prio 1)"), 1, "one chat line per new mob, named from the data")
     t.eq(count(sim.output, "Recorded: Oggleflint (prio 1)"), 1, "boss line")
     t.eq(MK.db.mobs["Test Zone"].instanceID, 389, "zone remembers its instance")
 

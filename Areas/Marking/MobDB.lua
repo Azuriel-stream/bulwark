@@ -139,6 +139,12 @@ function MobDB:Entries(zone)
     return rows
 end
 
+-- Kill priority of a mob nobody tuned: healers first, then casters, mobs that strike all around, other melee.
+local function DefaultPrio(rec)
+    local role = MK.Abilities.Role(MK.Learn.NameOf(rec), MK.Plates.instanceID, Rules.RoleFromPower(rec.power))
+    return Rules.RoleTierPrio(role, rec.tier)
+end
+
 local function Changed()
     MK:Fire("MOBDB_CHANGED")
     if MK.Plates then MK.Plates.Changed() end
@@ -154,7 +160,7 @@ function MobDB:Learn(unit, entry)
     local zone = MK:GetZoneMobs(MK.Plates.zone)
     MobDB.RememberInstance()
     if not entry then
-        entry = { type = "TANK", prio = Rules.RoleTierPrio(Rules.RoleFromPower(rec.power), rec.tier) }
+        entry = { type = "TANK", prio = DefaultPrio(rec) }
     end
     local label
     if rec.name then
@@ -223,7 +229,7 @@ function MobDB:RecordVisible()
             local list, key = zone.sigs, rec.sig
             if rec.name then list, key = zone.names, rec.name end
             if not list[key] then
-                local entry = { type = "TANK", prio = Rules.RoleTierPrio(Rules.RoleFromPower(rec.power), rec.tier) }
+                local entry = { type = "TANK", prio = DefaultPrio(rec) }
                 list[key] = entry
                 if not rec.name then MobDB.NoteLevel(entry, rec.level) end
                 added = added + 1
@@ -268,6 +274,12 @@ function MobDB:AdoptName(name, sigs, defaultPrio, level)
     if bodyKey then
         entry = {}
         for _, k in ipairs(INHERIT) do entry[k] = zone.sigs[bodyKey][k] end
+        -- The body's untouched default (caster, melee) gives way to what the name tells: a healer, a mob that strikes all around.
+        local _, tier, power = MobDB.ParseSig(bodyKey)
+        if entry.type == "TANK" and defaultPrio and defaultPrio < (tonumber(entry.prio) or 0)
+            and entry.prio == Rules.RoleTierPrio(Rules.RoleFromPower(power), tier) then
+            entry.prio = defaultPrio
+        end
     elseif MK:Get("record") and defaultPrio then
         entry = { type = "TANK", prio = defaultPrio }
     else
@@ -289,8 +301,7 @@ end
 -- A plate's name was learned: add its name entry (settings from the body entry it matched).
 local function OnLearned(rec)
     if not rec or not rec.learnedName or rec.learnedUnsure then return end
-    MobDB:AdoptName(rec.learnedName, { rec.sig, rec.sigBase },
-        Rules.RoleTierPrio(Rules.RoleFromPower(rec.power), rec.tier), rec.level)
+    MobDB:AdoptName(rec.learnedName, { rec.sig, rec.sigBase }, DefaultPrio(rec), rec.level)
 end
 
 -- =========================================================================
@@ -313,18 +324,19 @@ local function ZoneInstance(zone, data)
     return nil
 end
 
-local function IsTrashDefault(name, instanceID, prio)
+-- The tier for which `prio` is what the rules gave this mob by its power type alone, or nil (tuned by the player).
+local function DefaultTier(name, instanceID, prio)
     local entry, _, where = MK.Abilities.Find(name, instanceID)
     if where ~= instanceID then entry = nil end
     local known = entry and entry.cls and entry.cls > 0
     local roles = known and not CASTER_CLASS[entry.cls] and { "MELEE" } or { "CASTER", "MELEE" }
-    local tiers = known and { RANK_TIER[entry.rank] or "elite", "elite" } or { "normal", "elite", "rare" }
+    local tiers = known and { RANK_TIER[entry.rank] or "elite", "elite" } or { "elite", "normal", "rare" }
     for _, role in ipairs(roles) do
         for _, tier in ipairs(tiers) do
-            if Rules.RoleTierPrio(role, tier) == prio then return true end
+            if Rules.RoleTierPrio(role, tier) == prio then return tier end
         end
     end
-    return false
+    return nil
 end
 
 -- done: { [zone] = { [name] = ... } } raised before, not looked at again.
@@ -338,7 +350,7 @@ function MobDB.RaiseBosses(mobs, done)
             local prio = tonumber(entry.prio)
             local before = done and done[zone] and done[zone][name]
             if facts and facts.boss and prio ~= 1 and not before then
-                if entry.type == "TANK" and prio and IsTrashDefault(name, id, prio) then
+                if entry.type == "TANK" and prio and DefaultTier(name, id, prio) then
                     raised[zone] = raised[zone] or {}
                     raised[zone][name], nRaised = prio, nRaised + 1
                     entry.prio = 1
@@ -384,6 +396,56 @@ local function RaiseBossesOnce()
         if nRaised > 0 then MK:Print(L["BOSSES_RAISED"], nRaised); PrintBosses(raised) end
         if nKept > 0 then MK:Print(L["BOSSES_KEPT"]); PrintBosses(kept) end
     end)
+end
+
+-- =========================================================================
+-- One time (2026-12-26): mobs recorded before the rules knew healers and mobs that strike all around still have the plain caster
+-- or melee default: they get the new one. As above, any other priority, and any type but Tank, is the player's own and stays.
+-- Body entries only when every mob the data gives for that body is one of the two.
+-- Returns { [zone] = { [name or signature] = old priority } }, the same by label for the chat line, and the number.
+-- =========================================================================
+function MobDB.RaiseRoles(mobs)
+    local raised, shown, n = {}, {}, 0
+    local function RoleOf(id, name)
+        local entry = MK.Abilities.Find(name, id)
+        return MK.Abilities.Role(name, id, entry and CASTER_CLASS[entry.cls] and "CASTER" or "MELEE")
+    end
+    local function Special(role) return role == "HEALER" or role == "WHIRL" end
+    local function Raise(zone, key, label, entry, prio)
+        if prio >= entry.prio then return end
+        raised[zone], shown[zone] = raised[zone] or {}, shown[zone] or {}
+        raised[zone][key], shown[zone][label], n = entry.prio, entry.prio, n + 1
+        entry.prio = prio
+    end
+    for zone, data in pairs(mobs) do
+        local id = ZoneInstance(zone, data)
+        for name, entry in pairs(id and data.names or {}) do
+            local role, prio = RoleOf(id, name), tonumber(entry.prio)
+            local facts = Special(role) and entry.type == "TANK" and prio and MK.Plates.FactsByName(id, name)
+            local tier = facts and not facts.boss and DefaultTier(name, id, prio)
+            if tier then Raise(zone, name, name, entry, Rules.RoleTierPrio(role, tier)) end
+        end
+        for sig, entry in pairs(id and data.sigs or {}) do
+            local _, tier, power = MobDB.ParseSig(sig)
+            if entry.type == "TANK" and tier ~= "boss" and entry.prio == Rules.RoleTierPrio(Rules.RoleFromPower(power), tier) then
+                local lowest
+                for _, name in ipairs(MobDB.DataNames(zone, sig, entry) or {}) do
+                    local role = RoleOf(id, name)
+                    lowest = math.max(lowest or 0, Special(role) and Rules.RoleTierPrio(role, tier) or 9)
+                end
+                if lowest then Raise(zone, sig, entry.note or MobDB.DefaultLabel(zone, sig, entry), entry, lowest) end
+            end
+        end
+    end
+    return raised, shown, n
+end
+
+local function RaiseRolesOnce()
+    if MK.db.rolePrioRaised then return end
+    local raised, shown, n = MobDB.RaiseRoles(MK.db.mobs)
+    MK.db.rolePrioRaised = raised   -- the old priorities, in case they're wanted back
+    if n == 0 then return end
+    C_Timer.After(7, function() MK:Print(L["ROLES_RAISED"], n); PrintBosses(shown) end)
 end
 
 -- One time (2026-12-26): names learned from a whisper the client slurred (Learn.Sober; new ones aren't saved any more).
@@ -436,6 +498,7 @@ function MobDB:OnInitialize()
     DropSlurredOnce()
     RaiseBossesOnce()
     local merged = MobDB:MigrateModelSigs()
+    RaiseRolesOnce()
     if #merged > 0 then
         C_Timer.After(5, function() MK:Print(L["MOBS_MERGED"], table.concat(merged, ", ")) end)
     end

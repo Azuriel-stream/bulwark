@@ -130,9 +130,14 @@ return function(_, t)
     t.eq(recs.nameplate3.sig, "boss|RAGE|126239", "own signature, not the trogg entry")
     t.eq(recs.nameplate1.tier, "elite", "shaman on the same body stays elite")
     by = plannedIcons(MK)
-    t.eq(by.nameplate3, 8, "boss skull, ahead of the prio-2 shamans")
-    t.eq(by.nameplate2, nil, "first shaman (lower level) out of kill icons...")
-    t.eq(by.nameplate1, 5, "...the kill-last shaman still sheeped")
+    t.eq(by.nameplate2, 8, "first shaman (a healer, lower level) skull, before the boss")
+    t.eq(by.nameplate1, 5, "the other shaman sheeped")
+    t.eq(by.nameplate3, nil, "only one tank mark: none left for the boss")
+    -- With the shamans gone the boss has the skull.
+    local shamans = { sim.units.nameplate1, sim.units.nameplate2 }
+    for i = 1, 2 do sim:Fire("NAME_PLATE_UNIT_REMOVED", "nameplate" .. i); sim.units["nameplate" .. i] = nil end
+    sim:Advance(2)
+    t.eq(plannedIcons(MK).nameplate3, 8, "boss skull without healer adds")
     sim:Slash("/bwk mark plan")
     local bossLine = false
     for _, line in ipairs(sim.output) do if line:find("Oggleflint (kill, prio 1", 1, true) and line:find("boss (data)", 1, true) then bossLine = true end end
@@ -144,6 +149,8 @@ return function(_, t)
     sim:Advance(2)
     t.eq(recs.nameplate3.dataName, "Jergosh the Invoker", "Jergosh identified")
     t.eq(plannedIcons(MK).nameplate3, 8, "Jergosh skull")
+    for i = 1, 2 do sim.units["nameplate" .. i] = shamans[i]; sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
+    sim:Advance(2)
     t.ok(not Rules.CCTierEligible(recs.nameplate3.tier), "boss tier is never CC'd")
 
     -- Mob database window: signature entries are named from the data (power, boss or not, levels seen).

@@ -86,8 +86,10 @@ return function(_, t)
     t.eq(MK:GetZoneMobs("Krol'dok Stronghold").names["Slavecrusher Grox"].prio, 1, "recorded with boss priority")
     local _, prio = MK.Learn.FromMeterRow(KROLDOK, "Nar'gurk", "elite")
     t.eq(prio, 1, "and from the damage meter")
-    _, prio = MK.Learn.FromMeterRow(KROLDOK, "Twilight Grunt", "elite")
+    _, prio = MK.Learn.FromMeterRow(KROLDOK, "Somebody New", "elite")
     t.eq(prio, 4, "trash there keeps its default")
+    _, prio = MK.Learn.FromMeterRow(KROLDOK, "Twilight Grunt", "elite")
+    t.eq(prio, 3, "one with a Bladestorm comes before other melee")
 
     -- The one-time raise.
     local function Entry(p, o) o = o or {}; o.type, o.prio = o.type or "TANK", p; return o end

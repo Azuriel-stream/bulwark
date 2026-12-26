@@ -36,6 +36,7 @@ MK.DefaultConfig = {
     mobs = {},
     -- bossPrioRaised = { [zone] = { [name] = old prio } }: the one-time boss priority raise is done (MobDB.RaiseBosses);
     -- bossPrioRound = which round of it. slurredDropped = { [zone] = { [name] = entry } }: drunk names cleaned up (DropSlurred)
+    -- rolePrioRaised = { [zone] = { [name or signature] = old prio } }: healers and all-around strikers raised once (MobDB.RaiseRoles)
     keysMoved = false,      -- the old TankMarkForever key bindings were moved to Bulwark's buttons (Keys.lua)
 }
 

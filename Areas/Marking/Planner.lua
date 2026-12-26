@@ -25,8 +25,10 @@ function Planner.Knowledge(rec, zoneMobs)
 end
 
 -- recs: plate records; zoneMobs: { names, sigs } or nil
--- ctx: { ladder = {icons in kill order}, ccSlots = {...}, reserved = {[icon] = true}, danger = function(rec) -> number }
--- danger: how much the mob's casts hurt (Abilities.Danger), to break ties; nil or 0 = unknown.
+-- ctx: { ladder = {icons in kill order}, ccSlots = {...}, reserved = {[icon] = true},
+--        danger = function(rec) -> number, role = function(rec) -> role, unkickable = function(rec, role) -> boolean } (the last three optional)
+-- danger: how much the mob's casts and swings hurt (Abilities.DangerOf), to break ties; 0 = unknown. role: Abilities.Role.
+-- unkickable: it has a cast no kick stops (Abilities.Unkickable): first choice for a free CC mark.
 -- returns { entries = { {rec, icon, reason, role, prio, source} } in icon-assignment order,
 --           killOrder = { token, ... } (kill-marked mobs, kill-first), overflow = { rec, ... } }
 function Planner.Build(recs, zoneMobs, ctx)
@@ -43,7 +45,7 @@ function Planner.Build(recs, zoneMobs, ctx)
     for _, rec in ipairs(recs) do
         local k, source = Planner.Knowledge(rec, zoneMobs)
         if not (k and k.type == "IGNORE") then
-            local role = (k and k.role) or Rules.RoleFromPower(rec.power)
+            local role = (k and k.role) or (ctx.role and ctx.role(rec)) or Rules.RoleFromPower(rec.power)
             table.insert(pack, {
                 rec = rec, role = role, source = source,
                 prio = (k and tonumber(k.prio)) or Rules.RoleTierPrio(role, rec.tier),
@@ -51,6 +53,7 @@ function Planner.Build(recs, zoneMobs, ctx)
                 authoredCC = (k and k.type == "CC") or false,
                 authoredClass = k and k.class,
                 danger = ctx.danger and ctx.danger(rec) or 0,
+                unkickable = ctx.unkickable and ctx.unkickable(rec, role) or false,
             })
         end
     end
@@ -60,16 +63,31 @@ function Planner.Build(recs, zoneMobs, ctx)
         c.icon, c.reason = icon, reason
         used[icon] = true
         table.insert(entries, { rec = c.rec, icon = icon, reason = reason, role = c.role, prio = c.prio,
-                                source = c.source, danger = c.danger })
+                                source = c.source, danger = c.danger, unkickable = c.unkickable })
+    end
+
+    -- Healer adds die before the boss (user, 2026-12-26). Elite ones share its priority 1 (tie-break below); a non-elite healer
+    -- nobody tuned (2 by default) moves up to the boss's priority, only for this order: its saved priority stays.
+    local bossPrio
+    for _, c in ipairs(pack) do
+        c.add = c.role == "HEALER" and c.rec.tier ~= "boss"
+        if c.rec.tier == "boss" then bossPrio = math.min(bossPrio or c.prio, c.prio) end
+    end
+    for _, c in ipairs(pack) do
+        c.order = c.prio
+        if bossPrio and c.add and c.prio == Rules.RoleTierPrio("HEALER", c.rec.tier) then c.order = math.min(c.prio, bossPrio) end
     end
 
     -- Kill-first order: priority, then the Shift-hover order (so an equal mob hovered later never takes the
-    -- skull), else the one whose casts hurt the group most (user, 2026-12-26: a Crimson Battle Mage does ten times the damage of
+    -- skull), else a healer, else a boss, else the one whose casts and swings hurt the group most (user, 2026-12-26: a Crimson Battle Mage does ten times the damage of
     -- a Thuzadin Shadowcaster, both casters), else lower level (dies faster), then the order the plates appeared (deterministic).
     table.sort(pack, function(a, b)
-        if a.prio ~= b.prio then return a.prio < b.prio end
+        if a.order ~= b.order then return a.order < b.order end
         local pa, pb = tonumber(a.rec.pick), tonumber(b.rec.pick)
         if pa and pb and pa ~= pb then return pa < pb end
+        if a.add ~= b.add then return a.add end
+        local ba, bb = a.rec.tier == "boss", b.rec.tier == "boss"
+        if ba ~= bb then return ba end
         if a.danger ~= b.danger then return a.danger > b.danger end
         if a.rec.level ~= b.rec.level then return a.rec.level < b.rec.level end
         return a.rec.seq < b.rec.seq
@@ -99,16 +117,24 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
     end
 
-    -- 2. CC pass on the leftovers, kill-last first (legacy ADR 0002: prio decides, CC the tail).
+    -- 2. CC pass on the leftovers: mobs you taught as CC, then those with a cast no kick stops (user, 2026-12-26), then
+    -- healers, else kill-last first (legacy ADR 0002: prio decides, CC the tail).
     local ccCands = {}
     for _, c in ipairs(pack) do
         if not c.icon and Rules.CCTierEligible(c.rec.tier)
-            and (c.authoredCC or Rules.MeetsAutoCCFloor(c.role, c.rec.tier)) then
+            and (c.authoredCC or c.unkickable or Rules.MeetsAutoCCFloor(c.role, c.rec.tier)) then
             table.insert(ccCands, c)
         end
     end
-    for i = #ccCands, 1, -1 do
-        local c = ccCands[i]
+    for i, c in ipairs(ccCands) do
+        c.ccRank = (c.authoredCC and 4 or 0) + (c.unkickable and 2 or 0) + (c.role == "HEALER" and 1 or 0)
+        c.ccPos = i
+    end
+    table.sort(ccCands, function(a, b)
+        if a.ccRank ~= b.ccRank then return a.ccRank > b.ccRank end
+        return a.ccPos > b.ccPos
+    end)
+    for _, c in ipairs(ccCands) do
         local mark = Rules.SelectCCSlot(c.authoredClass, c.rec.ctype, slots, c.authoredCC, c.rec.immune)
         if mark and not used[mark] then
             for _, s in ipairs(slots) do
@@ -250,7 +276,11 @@ function Planner:Rebuild()
         ladder = MK.Team:GetLadder(),
         ccSlots = MK.Team:GetCCSlots(),
         reserved = reserved,
-        danger = function(rec) return MK.Abilities.Danger((MK.Abilities.Find(MK.Learn.NameOf(rec), Plates.instanceID))) end,
+        danger = function(rec) return MK.Abilities.DangerOf(MK.Learn.NameOf(rec), Plates.instanceID) end,
+        role = function(rec) return MK.Abilities.Role(MK.Learn.NameOf(rec), Plates.instanceID, Rules.RoleFromPower(rec.power)) end,
+        unkickable = function(rec, role)
+            return MK.Abilities.Unkickable(MK.Learn.NameOf(rec), Plates.instanceID, role == "CASTER" or role == "HEALER")
+        end,
     })
     Planner.plan.skipped = skipped
     Planner.plan.onCorpses = onCorpses
@@ -294,6 +324,8 @@ function Planner:Report()
     for _, e in ipairs(sorted) do
         local detail = string.format("%s (%s, prio %d, %s, %s)", Planner.Describe(e), e.reason, e.prio, e.source,
             Planner.TypeText(e.rec))
+        detail = detail .. (rawget(L, "PLAN_WHY_" .. tostring(e.role)) or "")
+        if e.unkickable then detail = detail .. L["PLAN_WHY_UNKICKABLE"] end
         if (e.danger or 0) > 0 then detail = detail .. string.format(L["PLAN_DANGER"], e.danger) end
         print(string.format(L["PLAN_LINE"], Utils.IconText(e.icon), detail))
     end

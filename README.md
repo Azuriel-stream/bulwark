@@ -117,8 +117,13 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Team page:** the kill order (top first), each mark's role (Tank, CC or Follow) and player; Announce posts it,
   naming the marked mobs (`Kill order: {skull} Searing Blade Cultist > {cross} Searing Blade Enforcer`). Saved per
   character.
-- **Equal priorities:** the mob whose casts hurt the group most is marked first (damage from the game's data; your own
-  priorities and your Shift-hover order always come first). `/bwk mark plan` shows the number.
+- **Default priorities:** healers (mobs that heal others) first, then bosses, then casters, then melee that strikes everyone
+  around it (Whirlwind, Trample, Bladestorm), then other melee. Change any of them on the Mobs page.
+- **Equal priorities:** a healer, then a boss, then the most dangerous mob: the damage of its casts (cleaves count for the
+  extra players they hit) plus how hard it swings, before armour. Your own priorities and your Shift-hover order always
+  come first. `/bwk mark plan` shows the danger number and why a mob is marked early.
+- **Crowd control marks** go to mobs you set to CC first, then to mobs with a cast no kick stops, then to healers, then to
+  the last ones in the kill order.
 - **Mob names in dungeons:** the game hides mob names and marks from addons inside dungeons. When you target a mob,
   Bulwark sends you a hidden whisper with `%t`; the game fills in the mob's name and mark, so Bulwark learns them.
   You normally don't see these whispers (one can show up if a boss fight starts just as it's sent). Tab through a

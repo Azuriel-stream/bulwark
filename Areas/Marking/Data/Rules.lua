@@ -83,6 +83,7 @@ end
 local ROLE_PRIO = {
     HEALER = { normal = 2, elite = 1, rare = 1, boss = 1 },
     CASTER = { normal = 3, elite = 2, rare = 2, boss = 1 },
+    WHIRL  = { normal = 4, elite = 3, rare = 2, boss = 1 },   -- melee that strikes everyone around it (user, 2026-12-26)
     MELEE  = { normal = 5, elite = 4, rare = 3, boss = 1 },
 }
 local TIER_BUCKET = {
