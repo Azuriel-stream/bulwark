@@ -71,6 +71,24 @@ return function(_, t)
     t.eq(lines[1], "[Bulwark] Interrupt: Jergosh the Invoker: Immolate -> Tankard (Shield Bash)", "hinted must")
     t.eq(lines[2], "[Bulwark] Note: Curse of Weakness (Jergosh the Invoker): Curse on the tank: remove it.", "hint note")
 
+    -- Blackmaw Hold (from a recorded combat log): boss mechanics are noted, and a note doesn't cost a mob its other lines.
+    local BMH = 2974
+    local function brief(name)
+        local entry = B.FindEntry(name, BMH)
+        local one = { { name = name, count = 1, boss = entry.boss == true,
+                        spells = B.MobSpells(entry, function(id) return hints[BMH][name][id] end) } }
+        B.Assign(one, { { short = "Priesty", class = "PRIEST", level = 60, kit = B.KitFor("PRIEST", 60) } })
+        return B.BuildLines(one), one[1].spells
+    end
+    t.contains(brief("Bonesnout the Unbroken"), "Legashi Ritualists %(Bonesnout the Unbroken%): Each one near him", "Bonesnout note")
+    t.contains(brief("Blackmaw Behemoth"), "Kill Clawbert first %(Blackmaw Behemoth%): Clawbert keeps healing", "Behemoth note")
+    t.contains(brief("Unbound Spirit"), "Profane Totems %(Unbound Spirit%): It takes no damage", "Unbound Spirit note")
+    local grizzly, casts = brief("Bloated Grizzly")
+    t.contains(grizzly, "Death explosion %(Bloated Grizzly%): Explodes as it dies", "Bloated Grizzly note")
+    local disease
+    for _, item in ipairs(casts) do if item.spell.id == 1302497 then disease = item.prio end end
+    t.eq(disease, "dispel", "Corpse Explosion's disease is still one to remove")
+
     -- Page: mechanic rows with the hint's note as the grey placeholder.
     local rows = B.AbilityRows(ROL)
     local row

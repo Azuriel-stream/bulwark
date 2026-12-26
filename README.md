@@ -248,7 +248,8 @@ Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
 - Briefing hints (`MK.BriefingHints`, from `tools/data/briefing-hints.json` in the development workspace): ability
   flags of the Ruins of Lordaeron and Hall of Thanes bosses adapted from
   ForeverDungeonTools 1.0.1 by Samy Khayat (a modified
-  MythicDungeonTools by Nnoggie, GPL-2.0); facts only, notes in our own words. Ragefire Chasm boss hints are Bulwark's own.
+  MythicDungeonTools by Nnoggie, GPL-2.0); facts only, notes in our own words. Ragefire Chasm boss hints are Bulwark's own, and
+  so are the Blackmaw Hold ones (from the author's recorded combat log).
 
 ## License
 
