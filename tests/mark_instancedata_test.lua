@@ -117,17 +117,13 @@ return function(_, t)
     MK.Plates.Changed()
     sim:Advance(1)
 
-    -- Encounter bosses (the client calls them "elite") become tier boss from the data: killed before the trash, and
-    -- their own signature, so a learned trash entry of the same body doesn't apply (Oggleflint vs Ragefire Trogg).
-    local zone = MK:GetZoneMobs(MK.Plates.zone)
-    zone.sigs["elite|RAGE|126239"] = { type = "TANK", prio = 4 }   -- the user's trogg entry
+    -- Encounter bosses (the client calls them "elite") become tier boss from the data: killed before the trash.
     sim.units.nameplate3 = { guid = "Creature-0-1-0-1-11517-3", friendly = false, level = 16, tier = "elite",
                              power = "RAGE", model = TROGG }   -- Oggleflint
     sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
     sim:Advance(2)
     t.eq(recs.nameplate3.dataName, "Oggleflint", "boss named")
     t.eq(recs.nameplate3.tier, "boss", "boss tier from the data")
-    t.eq(recs.nameplate3.sig, "boss|RAGE|126239", "own signature, not the trogg entry")
     t.eq(recs.nameplate1.tier, "elite", "shaman on the same body stays elite")
     by = plannedIcons(MK)
     t.eq(by.nameplate2, 8, "first shaman (a healer, lower level) skull, before the boss")
@@ -152,34 +148,6 @@ return function(_, t)
     for i = 1, 2 do sim.units["nameplate" .. i] = shamans[i]; sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
     sim:Advance(2)
     t.ok(not Rules.CCTierEligible(recs.nameplate3.tier), "boss tier is never CC'd")
-
-    -- Mob database window: signature entries are named from the data (power, boss or not, levels seen).
-    local MobDB = MK.MobDB
-    zone.sigs["elite|RAGE|126239"].levels = { 13, 15 }
-    zone.sigs["elite|MANA|126239"] = { type = "TANK", prio = 2, levels = { 14, 14 } }
-    zone.sigs["boss|RAGE|126239"] = { type = "TANK", prio = 1, levels = { 16, 16 } }
-    zone.sigs["elite|MANA|917116"] = { type = "TANK", prio = 2, levels = { 13, 15 } }
-    zone.sigs["elite|RAGE|126512"] = { type = "TANK", prio = 4, note = "worms first" }
-    zone.sigs["14|elite|MANA"] = { type = "TANK", prio = 2 }   -- model-less fallback entry
-    MobDB.RememberInstance()
-    t.eq(zone.instanceID, RFC, "zone remembers its instance")
-    local labels = {}
-    for _, row in ipairs(MobDB:Entries(MK.Plates.zone)) do labels[row.key] = row.label end
-    t.eq(labels["elite|RAGE|126239"], "Ragefire Trogg", "trash entry: trogg only (boss excluded)")
-    t.eq(MobDB.DefaultLabel(MK.Plates.zone, "elite|RAGE|126239", { type = "TANK" }), "Ragefire Trogg",
-        "no levels recorded: the boss filter alone keeps Oggleflint out")
-    t.eq(labels["elite|MANA|126239"], "Ragefire Shaman", "mana body: shaman")
-    t.eq(labels["boss|RAGE|126239"], "Oggleflint", "boss entry")
-    t.eq(labels["elite|MANA|917116"], "Searing Blade Cultist +1", "two casters share the HD orc body")
-    t.eq(labels["elite|RAGE|126512"], "worms first", "the player's note wins")
-    t.eq(labels["14|elite|MANA"], "lvl 14 elite caster", "no model: description")
-    t.eq(table.concat(MobDB.DataNames(MK.Plates.zone, "elite|MANA|917116", zone.sigs["elite|MANA|917116"]), ","),
-        "Searing Blade Cultist,Searing Blade Warlock", "all names for the tooltip")
-    -- Browsing the zone from elsewhere still names it (remembered instance).
-    MK.Plates.zone, MK.Plates.instanceID = "Orgrimmar", nil
-    t.eq(MobDB.DefaultLabel("Test Zone", "elite|MANA|126239", zone.sigs["elite|MANA|126239"]), "Ragefire Shaman",
-        "named from another zone")
-    MK.Plates.zone, MK.Plates.instanceID = "Test Zone", RFC
 
     -- Open world (no data): readable creature type wins, no immunities.
     local sim2 = t.fresh(function(s)

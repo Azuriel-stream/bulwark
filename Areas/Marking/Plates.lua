@@ -35,8 +35,7 @@ end
 -- Inside instances the creature type is secret; the offline data (Data/InstanceMobs.lua: instance map + model file ->
 -- the NPCs using it) restores it when every NPC matching the plate's power type and level agrees. Also gives their
 -- CC immunities and names. A readable UnitCreatureType (open world) always wins. A dungeon boss (every matching NPC
--- completes an encounter) gets tier "boss": killed first, never CC'd, and its own signature instead of sharing the
--- trash entry of its body (Oggleflint vs Ragefire Trogg). Recomputes the signatures.
+-- completes an encounter) gets tier "boss": killed first, never CC'd (Oggleflint vs Ragefire Trogg).
 -- A learned name (Learn.lua) beats the body: it picks that mob's own type, immunities and boss flag, where the body
 -- alone only gives what every mob sharing it agrees on.
 
@@ -87,8 +86,6 @@ function Plates.Identify(rec)
         -- body, 2026-12-25). It must not take the boss's priority.
         rec.tier, rec.tierSource = rec.unitTier, nil
     end
-    rec.sigBase = Rules.Signature(rec.level, rec.tier, rec.power)
-    rec.sig = Rules.Signature(rec.level, rec.tier, rec.power, rec.model)
 end
 
 -- Everything readable about a plate. In instances name/guid/creature type are secret (nil here);
@@ -110,7 +107,7 @@ function Plates:Read(token, rec)
     rec.power = okP and Utils.Safe(powerToken, "string", nil) or nil
     local okT, ctype = pcall(UnitCreatureType, token)
     rec.unitType = okT and Utils.Safe(ctype, "string", nil) or nil
-    Plates.Identify(rec)   -- sets ctype, tier, sig, sigBase
+    Plates.Identify(rec)   -- sets ctype, tier, immune, dataName
     if not InCombatLockdown() then rec.far = Plates.IsFar(token) end
     local okA, canAttack = pcall(UnitCanAttack, "player", token)
     rec.hostile = okA and not Utils.IsSecret(canAttack) and canAttack == true
@@ -124,7 +121,7 @@ end
 -- Model identity. Forever: ModelSceneActor:SetModelByUnitCreatureDisplayID isn't guarded by
 -- RequiresDeclassifiedUnitIdentity (its siblings are), and GetModelFileID is readable inside instances, so the model
 -- file tells a worm from a trogg even where names are secret (kb/addons/TankMark.md, run 6). If Blizzard closes this,
--- rec.model stays nil and signatures fall back to level|tier|power.
+-- rec.model stays nil: no body names, no pack recognition; learned names and the power type still work.
 -- =========================================================================
 local modelScene
 local actors = {}      -- [token] = actor (one per nameplate token, reused)

@@ -23,7 +23,7 @@ MK.DefaultConfig = {
     shiftSelect = true,     -- Shift-hover adds a mob to the pack selection (out of combat)
     nearOnly = true,        -- plan only mobs within ~30 yd (unless a Shift-hover selection is active)
     packList = false,       -- experimental: the planned pack as a clickable list under the HUD (PackList.lua)
-    record = true,          -- inside dungeons/raids, new mob types become database entries automatically
+    record = true,          -- inside dungeons/raids, every learned mob name is added to the mob database, on auto
     learnNames = true,      -- dungeons: learn each targeted mob's real name and mark from a hidden %t whisper (Learn.lua)
     briefTile = true,       -- Briefing tile when the pack in view needs a briefing (BriefingTile.lua)
     -- briefTilePoint = { x, y }: the tile's top-left corner (Edit Mode), nil = default
@@ -32,12 +32,11 @@ MK.DefaultConfig = {
     -- HUD: always shown; clicking its title bar collapses it. point = { x, y } of the top-left corner, nil = default;
     -- locked = true: the title bar doesn't drag.
     hud = { collapsed = false },
-    -- Learned mobs, per zone: [zone] = { names = { [name] = entry }, sigs = { [signature] = entry } }
-    -- entry = { prio = 1-9, type = "TANK"|"CC"|"IGNORE", icon = 1-8 (optional fixed icon), class, note, levels }
+    -- Learned mobs, per zone: [zone] = { names = { [name] = entry }, instanceID }
+    -- entry = { prio = 1-9 or nil (auto), type = "TANK"|"CC"|"IGNORE", icon = 1-8 (optional fixed icon), class, levels }
     mobs = {},
-    -- bossPrioRaised = { [zone] = { [name] = old prio } }: the one-time boss priority raise is done (MobDB.RaiseBosses);
-    -- bossPrioRound = which round of it. slurredDropped = { [zone] = { [name] = entry } }: drunk names cleaned up (DropSlurred)
-    -- rolePrioRaised = { [zone] = { [name or signature] = old prio } }: healers and all-around strikers raised once (MobDB.RaiseRoles)
+    -- slurredDropped = { [zone] = { [name] = entry } }: drunk names cleaned up (MobDB.DropSlurred)
+    -- autoPrio = true: body entries removed and saved priorities put on auto, once (MobDB.ResetToAuto)
     keysMoved = false,      -- the old TankMarkForever key bindings were moved to Bulwark's buttons (Keys.lua)
 }
 
@@ -83,9 +82,9 @@ end
 -- Learned mobs for one zone (created on demand).
 -- A zone's saved mobs, created on first use. "" (zone not known yet) gets a table that isn't saved.
 function MK:GetZoneMobs(zone)
-    if zone == "" then return { names = {}, sigs = {} } end
+    if zone == "" then return { names = {} } end
     local all = MK.db.mobs
-    if not all[zone] then all[zone] = { names = {}, sigs = {} } end
+    if not all[zone] then all[zone] = { names = {} } end
     return all[zone]
 end
 

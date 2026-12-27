@@ -135,7 +135,7 @@ local teamPage = NS:AddPage(area.key, {
 local MOB_ROWS = 10
 local MOB_ROW_H = 30
 local rowData = {}   -- plain table, not frame fields (unset frame fields aren't nil in wowsim)
-local NONE = { entry = {}, key = "", kind = "" }
+local NONE = { entry = {}, key = "" }
 local function D(i) return rowData[i] or NONE end
 
 local function ClassLabel(class)
@@ -155,6 +155,21 @@ local function IconOptions()
     return opts
 end
 
+-- "auto (2)", "auto" when the data can't tell, or your own number.
+local function PrioLabel(zone, name, entry)
+    if entry.prio then return tostring(entry.prio) end
+    local auto = MK.MobDB.AutoPrio(zone, name)
+    return auto and string.format(L["MOBS_AUTO_PRIO"], auto) or L["MOBS_AUTO"]
+end
+
+local function PrioOptions(zone, name)
+    local opts = { { key = 0, label = PrioLabel(zone, name, {}) } }
+    for prio = 1, 9 do
+        opts[#opts + 1] = { key = prio, label = prio == 1 and L["MOBS_PRIO_FIRST"] or prio == 9 and L["MOBS_PRIO_LAST"] or tostring(prio) }
+    end
+    return opts
+end
+
 local function ClassOptions()
     local opts = { { key = "", label = L["MOBS_ANY"] } }
     for _, class in ipairs(MK.MobDB.CC_CLASSES) do opts[#opts + 1] = { key = class, label = ClassLabel(class) } end
@@ -168,72 +183,40 @@ local function MobRow(parent, i)
     row:SetSize(620, MOB_ROW_H)
     row:SetPoint("TOPLEFT", 10, -40 - (i - 1) * MOB_ROW_H)
 
-    row.kind = Kit.Text(row, 10, C.muted)
-    row.kind:SetPoint("LEFT", 2, 0)
-    row.kind:SetWidth(34)
-    -- Name entries: plain text. Signature entries: an edit box for the player's label.
+    row.levels = Kit.Text(row, 10, C.muted)
+    row.levels:SetPoint("LEFT", 2, 0)
+    row.levels:SetWidth(34)
     row.label = Kit.Text(row, 12)
     row.label:SetPoint("LEFT", 40, 0)
     row.label:SetWidth(190)
-    row.note = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-    row.note:SetSize(184, 20)
-    row.note:SetPoint("LEFT", 46, 0)
-    row.note:SetAutoFocus(false)
-    row.note:SetMaxLetters(40)
-    row.note:SetScript("OnEnterPressed", function(self)
-        local text = self:GetText()
-        if text == MK.MobDB.DefaultLabel(page.zone, D(i).key, D(i).entry) then text = "" end   -- unchanged default
-        MK.MobDB:SetNote(D(i).entry, text)
-        self:ClearFocus()
-    end)
-    row.note:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-        page:refresh()
-    end)
-    row.note:SetScript("OnEnter", function(self)
-        local data = rowData[i]
-        if not data then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(MK.MobDB.DescribeSig(data.key), 1, 1, 1)
-        local names = MK.MobDB.DataNames(page.zone, data.key, data.entry)
-        if names then
-            GameTooltip:AddLine(L["MOBS_DATA_NAMES"], nil, nil, nil, true)
-            for _, name in ipairs(names) do GameTooltip:AddLine("  " .. name, 1, 1, 1) end
-        end
-        GameTooltip:AddLine(L["MOBS_NOTE_DESC"], nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    row.note:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     row.type = Kit.Button(row, "", 64, function() MK.MobDB:CycleType(D(i).entry) end)
     row.type:SetPoint("LEFT", 238, 0)
     Kit.Tooltip(row.type, L["SETUP_ROLE"], L["MOBS_TYPE_DESC"])
-    row.minus = Kit.Button(row, "-", 24, function() MK.MobDB:StepPrio(D(i).entry, -1) end)
-    row.minus:SetPoint("LEFT", row.type, "RIGHT", 6, 0)
-    row.prio = Kit.Text(row, 12)
-    row.prio:SetPoint("LEFT", row.minus, "RIGHT", 4, 0)
-    row.prio:SetWidth(16)
-    row.plus = Kit.Button(row, "+", 24, function() MK.MobDB:StepPrio(D(i).entry, 1) end)
-    row.plus:SetPoint("LEFT", row.prio, "RIGHT", 4, 0)
-    Kit.Tooltip(row.plus, "+", L["MOBS_PRIO_DESC"])
+    row.prio = Kit.AttachList(Kit.Button(row, "", 84), function() return PrioOptions(page.zone, D(i).key) end,
+        function() return D(i).entry.prio or 0 end,
+        function(prio) MK.MobDB:SetPrio(D(i).entry, prio ~= 0 and prio or nil) end, 130,
+        function() MK.MobDB:SetPrio(D(i).entry, nil) end)
+    row.prio:SetPoint("LEFT", row.type, "RIGHT", 6, 0)
+    Kit.Tooltip(row.prio, L["MOBS_PRIO"], L["MOBS_PRIO_DESC"])
     -- Icon and CC class: picked from a list (user 2026-11-14: were click-to-cycle)
     row.icon = Kit.AttachList(Kit.Button(row, "", 56), IconOptions,
         function() return D(i).entry.icon or 0 end,
         function(icon) MK.MobDB:SetIcon(D(i).entry, icon ~= 0 and icon or nil) end, 130,
         function() MK.MobDB:ClearIcon(D(i).entry) end)
-    row.icon:SetPoint("LEFT", row.plus, "RIGHT", 6, 0)
+    row.icon:SetPoint("LEFT", row.prio, "RIGHT", 6, 0)
     row.iconTex = row.icon:CreateTexture(nil, "OVERLAY")
     row.iconTex:SetSize(18, 18)
     row.iconTex:SetPoint("CENTER", -6, 0)
     row.iconTex:SetTexture(Utils.ICON_TEXTURE)
-    Kit.Tooltip(row.icon, L["MOBS_AUTO"], L["MOBS_ICON_DESC"])
+    Kit.Tooltip(row.icon, L["MOBS_ICON"], L["MOBS_ICON_DESC"])
     row.class = Kit.AttachList(Kit.Button(row, "", 88), ClassOptions,
         function() return D(i).entry.class or "" end,
         function(class) MK.MobDB:SetClass(D(i).entry, class ~= "" and class or nil) end, 120)
     row.class:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
     Kit.Tooltip(row.class, L["TYPE_CC"], L["MOBS_CLASS_DESC"])
     row.delete = Kit.Button(row, "X", 26, function()
-        if rowData[i] then MK.MobDB:Delete(page.zone, D(i).kind, D(i).key) end
+        if rowData[i] then MK.MobDB:Delete(page.zone, D(i).key) end
     end)
     row.delete:SetPoint("LEFT", row.class, "RIGHT", 6, 0)
     return row
@@ -285,8 +268,9 @@ mobsPage = NS:AddPage(area.key, {
         local by = -34 - (MOB_ROWS * MOB_ROW_H + 50) - 10
         local learn = Kit.Button(parent, L["BTN_LEARN_TARGET"], 130, function()
             if MK.Plates.zone == "" then MK:Print(L["ZONE_UNKNOWN"]) return end
-            local _, label = MK.MobDB:Learn("target")
-            if label then MK:Print(L["LEARN_SAVED"], label, L["TYPE_TANK"]) else MK:Print(L["LEARN_NO_UNIT"]) end
+            local saved, label, nameless = MK.MobDB:Learn("target")
+            if saved then MK:Print(L["LEARN_SAVED"], label, L["TYPE_" .. saved.type])
+            else MK:Print(nameless and L["LEARN_NO_NAME"] or L["LEARN_NO_UNIT"]) end
             page.zone = MK.Plates.zone
             page:refresh()
         end)
@@ -321,20 +305,12 @@ mobsPage = NS:AddPage(area.key, {
             row:SetShown(data ~= nil)
             if data then
                 local e = data.entry
-                local isSig = data.kind == "sig"
-                row.kind:SetText(isSig and (MK.MobDB.LevelText(e) or L["MOBS_KIND_SIG"]) or L["MOBS_KIND_NAME"])
-                row.label:SetShown(not isSig)
-                row.note:SetShown(isSig)
-                if isSig then
-                    if not row.note:HasFocus() then row.note:SetText(data.label) end
-                else
-                    row.label:SetText(data.label)
-                end
+                row.levels:SetText(MK.MobDB.LevelText(e) or "")
+                row.label:SetText(data.label)
                 row.type:SetLabel(L["TYPE_" .. (e.type or "TANK")])
                 local killOrCC = e.type ~= "IGNORE"
-                row.prio:SetText(killOrCC and tostring(e.prio or 5) or "-")
-                row.minus:SetActive(killOrCC)
-                row.plus:SetActive(killOrCC)
+                row.prio:SetLabel(killOrCC and PrioLabel(page.zone, data.key, e) or "-")
+                row.prio:SetActive(killOrCC)
                 row.icon:SetActive(killOrCC)
                 if e.icon then
                     row.icon:SetLabel("")
@@ -672,8 +648,6 @@ NS:AddPage(area.key, {
                     MK.Plates.Changed()
                 elseif opt.key == "packList" then
                     MK.PackList:OnOption()
-                elseif opt.key == "record" and checked then
-                    MK.MobDB:RecordVisible()
                 end
             end)
             page.notes[opt.key] = Note(card, L[opt.text .. "_DESC"], 44, 0, 560)
@@ -774,7 +748,8 @@ local function Learn(arg1, arg2)
     if entry.icon and (entry.icon < 1 or entry.icon > 8) then entry.icon = nil end
     if MK.Plates.zone == "" then MK:Print(L["ZONE_UNKNOWN"]) return end
     for _, unit in ipairs(LEARN_UNITS) do
-        local saved, label = MK.MobDB:Learn(unit, entry)
+        local saved, label, nameless = MK.MobDB:Learn(unit, entry)
+        if nameless then MK:Print(L["LEARN_NO_NAME"]) return end   -- never save the target instead of the hovered mob
         if saved then
             local what = saved.type == "IGNORE" and "ignore"
                 or string.format("%s prio %d%s%s", saved.type, saved.prio,
@@ -803,12 +778,14 @@ local function Status()
     local keys = MK.Keys.Current()
     print(string.format(L["STATUS_KEYS"], keys.PackButton or L["KEY_UNBOUND"], keys.SkullButton or L["KEY_UNBOUND"],
         keys.CycleButton or L["KEY_UNBOUND"], keys.ClearButton or L["KEY_UNBOUND"]))
-    local zoneMobs = MK.db.mobs[MK.Plates.zone] or { names = {}, sigs = {} }
-    local nNames, nSigs = 0, 0
-    for _ in pairs(zoneMobs.names) do nNames = nNames + 1 end
-    for _ in pairs(zoneMobs.sigs) do nSigs = nSigs + 1 end
+    local zoneMobs = MK.db.mobs[MK.Plates.zone] or { names = {} }
+    local nNames, nTuned = 0, 0
+    for _, entry in pairs(zoneMobs.names) do
+        nNames = nNames + 1
+        if MK.MobDB.IsTuned(entry) then nTuned = nTuned + 1 end
+    end
     print(string.format(L["STATUS_ZONE"], MK.Plates.zone, MK.Plates.inInstance and "instance" or "open world",
-        nNames, nSigs))
+        nNames, nTuned))
     local id = MK.Plates.instanceID
     print(string.format(L["STATUS_INSTANCE"], tostring(id),
         (id and MK.InstanceMobs[id]) and L["STATUS_DATA_YES"] or L["STATUS_DATA_NO"]))

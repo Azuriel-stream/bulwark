@@ -147,13 +147,12 @@ end
 Rules.ParseVariant = ParseVariant   -- Learn.lua: find a damage-meter name in the data
 
 -- The variants with the plate's power type (any, if unknown), narrowed to the level range lo..hi when some overlap.
--- keep(row): optional extra filter.
-local function MatchVariants(variants, powerToken, lo, hi, keep)
+local function MatchVariants(variants, powerToken, lo, hi)
     local code = powerToken and (POWER_CODES[powerToken] or "?")
     local byPower, byLevel = {}, {}
     for _, v in ipairs(variants) do
         local row = ParseVariant(v)
-        if row and (not code or row.p == code) and (not keep or keep(row)) then
+        if row and (not code or row.p == code) then
             table.insert(byPower, row)
             if type(lo) == "number" and type(hi) == "number" and row.lo <= hi and row.hi >= lo then
                 table.insert(byLevel, row)
@@ -180,12 +179,6 @@ local function UniqueNames(rows)
         if not seen[row.name] then seen[row.name] = true; table.insert(names, row.name) end
     end
     return names
-end
-
--- Names for a learned signature entry (mob database window): the variants with its power type and boss-ness,
--- narrowed to the levels the entry was seen at. { name, ... }, possibly empty.
-function Rules.NamesFromData(variants, powerToken, lo, hi, boss)
-    return UniqueNames(MatchVariants(variants, powerToken, lo, hi, function(row) return row.boss == boss end))
 end
 
 function Rules.IdentifyFromData(variants, powerToken, level)
@@ -219,14 +212,3 @@ local HD_BODY = {
     [122414] = 1018060, [122560] = 1022938,   -- troll
 }
 function Rules.Body(fileID) return HD_BODY[fileID] or fileID end
-
--- Signature: the readable fingerprint used to learn mobs where names are secret.
--- With the creature's model file ID (readable inside instances, kb/addons/TankMark.md run 6): "tier|power|model",
--- level-free, so one entry covers a mob type at every level (user decision). Without a model (the fallback if Blizzard
--- closes the loophole, and entries learned before): "level|tier|power", where level is the only extra separator.
-function Rules.Signature(level, tier, powerToken, model)
-    if model then
-        return string.format("%s|%s|%s", tier or "?", powerToken or "?", tostring(model))
-    end
-    return string.format("%s|%s|%s", tostring(level or "?"), tier or "?", powerToken or "?")
-end

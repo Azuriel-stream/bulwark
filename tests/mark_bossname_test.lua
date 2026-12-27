@@ -1,5 +1,4 @@
--- A learned name decides the mob's own facts (Plates.FactsByName / Identify): boss, creature type, immunities. And the
--- one-time raise of bosses recorded with a trash mob's default priority (MobDB.RaiseBosses).
+-- A learned name decides the mob's own facts (Plates.FactsByName / Identify): boss, creature type, immunities.
 local H = require("mark_helpers")
 local SFK, KROLDOK = 33, 3039
 local WORGEN = 126511   -- Shadowfang Keep: six kinds of trash and four bosses share this body
@@ -20,7 +19,11 @@ local function Learned(sim, token, name)
     sim:Advance(1)
 end
 
-local function Count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+-- The priority the plan gives the mob on a plate.
+local function Prio(MK, token)
+    MK.Planner:Rebuild()
+    for _, c in ipairs(MK.Planner.plan.pack) do if c.rec.token == token then return c.prio end end
+end
 
 return function(_, t)
     -- Shadowfang Keep: a boss that looks like trash.
@@ -28,8 +31,6 @@ return function(_, t)
     local MK = sim.env.Bulwark.Marking
     local Plates, Planner = MK.Plates, MK.Planner
     local zone = MK:GetZoneMobs("Shadowfang Keep")
-    local BODY = "elite|RAGE|" .. WORGEN
-    zone.sigs[BODY] = { type = "CC", prio = 6, icon = 5 }   -- your tuning of the trash body
     for i, lvl in ipairs({ 24, 24 }) do
         sim.units["nameplate" .. i] = { name = "x", friendly = false, level = lvl, tier = "elite", power = "RAGE", model = WORGEN }
     end
@@ -37,16 +38,14 @@ return function(_, t)
     for i = 1, 2 do sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
     sim:Advance(1)
     local boss, trash = Plates.records.nameplate1, Plates.records.nameplate2
-    t.ok(boss.tier == "elite" and boss.sig == BODY, "by body alone the boss is trash")
+    t.ok(boss.tier == "elite", "by body alone the boss is trash")
     t.ok(trash.immune:find("Z"), "by body alone the trash has the boss's immunities")
-    local sigsBefore = Count(zone.sigs)
 
     Learned(sim, "nameplate1", "Odo the Blindwatcher")
     t.ok(boss.tier == "boss" and boss.tierSource == "name", "its name says boss")
     local e = zone.names["Odo the Blindwatcher"]
-    t.ok(e and e.prio == 1 and e.type == "TANK" and e.icon == nil, "boss priority, the trash body's settings not copied")
-    t.eq(Count(zone.sigs), sigsBefore, "no extra body entry recorded for it")
-    t.eq(zone.sigs[BODY].prio, 6, "the trash body entry is untouched")
+    t.ok(e and e.prio == nil and e.type == "TANK", "listed, on auto")
+    t.eq(MK.MobDB.AutoPrio("Shadowfang Keep", "Odo the Blindwatcher"), 1, "which is boss priority")
     t.ok(Planner.TypeText(boss):find("boss %(name%)"), "the plan report says where it comes from")
     t.eq(Planner.plan.killOrder[1], "nameplate1", "the boss is killed first")
     Plates:Read("nameplate1", boss)
@@ -54,7 +53,6 @@ return function(_, t)
 
     Learned(sim, "nameplate2", "Son of Arugal")
     t.ok(trash.tier == "elite" and trash.immune == "", "trash gets its own (no) immunities")
-    t.eq(zone.names["Son of Arugal"].prio, 6, "trash still copies its body entry")
 
     -- Known by name, the whisper rules stay the same: a boss is asked like any mob.
     sim.units.target = nil
@@ -83,16 +81,13 @@ return function(_, t)
     sim:Advance(1)
     Learned(sim, "nameplate1", "Slavecrusher Grox")
     t.eq(MK.Plates.records.nameplate1.tier, "boss", "Forever boss by name")
-    t.eq(MK:GetZoneMobs("Krol'dok Stronghold").names["Slavecrusher Grox"].prio, 1, "recorded with boss priority")
-    local _, prio = MK.Learn.FromMeterRow(KROLDOK, "Nar'gurk", "elite")
-    t.eq(prio, 1, "and from the damage meter")
-    _, prio = MK.Learn.FromMeterRow(KROLDOK, "Somebody New", "elite")
-    t.eq(prio, 4, "trash there keeps its default")
-    _, prio = MK.Learn.FromMeterRow(KROLDOK, "Twilight Grunt", "elite")
-    t.eq(prio, 3, "one with a Bladestorm comes before other melee")
+    local auto = MK.MobDB.AutoPrio
+    t.eq(Prio(MK, "nameplate1"), 1, "marked with boss priority")
+    t.eq(auto("Krol'dok Stronghold", "Nar'gurk"), 1, "the Mobs page shows it too")
+    t.eq(auto("Krol'dok Stronghold", "Somebody New"), nil, "a mob the data doesn't know: just auto")
 
     -- Scholomance, as if Vectus alone had this body at level 60. A name it doesn't know isn't him; his own name is.
-    local SCHOLO, LICH = 289, "boss|MANA|125947"
+    local SCHOLO = 289
     sim = t.fresh(function(s) Dungeon(s, "Scholomance", SCHOLO) end)
     MK = sim.env.Bulwark.Marking
     zone = MK:GetZoneMobs("Scholomance")
@@ -104,15 +99,15 @@ return function(_, t)
     sim.restricted = true
     for i = 1, 3 do sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
     sim:Advance(1)
-    t.eq(MK.Plates.records.nameplate1.sig, LICH, "by body alone: the boss")
-    t.eq(zone.sigs[LICH] and zone.sigs[LICH].prio, 1, "recorded with boss priority")
+    t.ok(MK.Plates.records.nameplate1.tier == "boss" and Prio(MK, "nameplate1") == 1, "by body alone: the boss")
     Learned(sim, "nameplate1", "Some New Skeleton")
     t.eq(MK.Plates.records.nameplate1.tier, "elite", "an unknown name isn't the body's boss")
-    t.eq(zone.names["Some New Skeleton"].prio, 2, "caster default, not the boss's priority")
+    t.ok(zone.names["Some New Skeleton"], "listed")
+    t.eq(Prio(MK, "nameplate1"), 2, "caster default, not the boss's priority")
     Learned(sim, "nameplate2", "Bone Mage")
-    t.eq(zone.names["Bone Mage"].prio, 2, "nor is a trash mob the data knows")
+    t.eq(Prio(MK, "nameplate2"), 2, "nor is a trash mob the data knows")
     Learned(sim, "nameplate3", "Vectus")
-    t.eq(zone.names["Vectus"].prio, 1, "the boss himself")
+    t.eq(Prio(MK, "nameplate3"), 1, "the boss himself")
     local unsure = { learnedName = "Vectush", learnedUnsure = true, unitTier = "elite", power = "MANA", level = 60, model = 125947 }
     MK.Plates.Identify(unsure)
     t.eq(unsure.tier, "boss", "a name heard while drunk decides nothing")
@@ -124,54 +119,11 @@ return function(_, t)
     MK:GetZoneMobs("The Cave").names["Blackmaw Druid"] = { type = "TANK", prio = 2 }
     MK.MobDB.RememberInstance()
     t.eq(MK.db.mobs["The Cave"].instanceID, 2974, "Forever dungeon remembered")
-    MK.MobDB.RaiseRoles(MK.db.mobs)
-    t.eq(MK.db.mobs["The Cave"].names["Blackmaw Druid"].prio, 1, "and its healer raised")
+    MK.Plates.instanceID = nil
+    t.eq(MK.MobDB.AutoPrio("The Cave", "Blackmaw Druid"), 1, "and its healer known from anywhere")
     MK.Plates.instanceID = 99999
     MK:GetZoneMobs("The Cave").instanceID = nil
     MK.MobDB.RememberInstance()
     t.eq(MK.db.mobs["The Cave"].instanceID, nil, "a map without any data isn't")
-
-    -- The one-time raise.
-    local function Entry(p, o) o = o or {}; o.type, o.prio = o.type or "TANK", p; return o end
-    local saved = {
-        ["Stratholme"] = { instanceID = 329, sigs = {}, names = {
-            ["Timmy the Cruel"] = Entry(3),            -- rare elite melee: 3 is its default
-            ["Nerub'enkan"] = Entry(4),
-            ["Baroness Anastari"] = Entry(4),          -- caster recorded from the meter: the melee default
-            ["Ezra Grimm"] = Entry(7),                 -- your own value
-            ["Maleki the Pallid"] = Entry(2, { type = "CC" }),
-            ["Ramstein the Gorger"] = Entry(2),        -- melee: 2 isn't its default
-            ["Baron Rivendare"] = Entry(1),
-            ["Crimson Guardsman"] = Entry(4),          -- trash
-        } },
-        ["Krol'dok Stronghold"] = { sigs = {}, names = { ["Nar'gurk"] = Entry(2, { icon = 7 }) } },   -- no map remembered
-        ["Tirisfal Glades"] = { sigs = {}, names = { ["Nar'gurk"] = Entry(4) } },                      -- not a dungeon
-    }
-    sim = t.fresh(function(s)
-        H.install(s)
-        s.env.BulwarkDB = { marking = { mobs = saved } }
-    end)
-    MK = sim.env.Bulwark.Marking
-    sim:Advance(10)
-    local names = MK.db.mobs["Stratholme"].names
-    t.ok(names["Timmy the Cruel"].prio == 1 and names["Nerub'enkan"].prio == 1
-        and names["Baroness Anastari"].prio == 1, "default priorities raised")
-    t.ok(names["Ezra Grimm"].prio == 7 and names["Maleki the Pallid"].prio == 2 and names["Ramstein the Gorger"].prio == 2,
-        "tuned entries left alone")
-    t.eq(names["Crimson Guardsman"].prio, 4, "trash left alone")
-    local grox = MK.db.mobs["Krol'dok Stronghold"].names["Nar'gurk"]
-    t.ok(grox.prio == 1 and grox.icon == 7, "zone matched by the dungeon's name; the icon stays")
-    t.eq(MK.db.mobs["Tirisfal Glades"].names["Nar'gurk"].prio, 4, "outside dungeons untouched")
-    t.contains(sim.output, "4 boss%(es%)", "the number raised is printed")
-    t.contains(sim.output, "Stratholme:|r Baroness Anastari %(4%), Nerub'enkan %(4%), Timmy the Cruel %(3%)", "listed with their old priority")
-    t.contains(sim.output, "Ezra Grimm %(7%), Maleki the Pallid %(2%), Ramstein the Gorger %(2%)", "the kept ones listed too")
-    t.eq(MK.db.bossPrioRaised["Stratholme"]["Timmy the Cruel"], 3, "old priority saved")
-
-    -- Once only: set one back, reload.
-    names["Timmy the Cruel"].prio = 4
-    local db = sim.env.BulwarkDB
-    sim = t.fresh(function(s) H.install(s); s.env.BulwarkDB = db end)
-    sim:Advance(10)
-    t.eq(sim.env.Bulwark.Marking.db.mobs["Stratholme"].names["Timmy the Cruel"].prio, 4, "not raised again")
     t.eq(#sim.errors, 0, "no Lua errors")
 end

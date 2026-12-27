@@ -70,7 +70,7 @@ return function(_, t)
     t.eq(plan({ weak, strong, melee }), "nameplate1 nameplate2 nameplate3", "no damage known: lower level first, as before")
     danger = { nameplate1 = 1000, nameplate2 = 4000, nameplate3 = 9000 }
     t.eq(plan({ weak, strong, melee }), "nameplate2 nameplate1 nameplate3", "equal priority: the dangerous one first; a melee mob keeps its place")
-    t.eq(plan({ weak, strong }, { names = { Weak = { type = "TANK", prio = 1 }, Strong = { type = "TANK", prio = 2 } }, sigs = {} }),
+    t.eq(plan({ weak, strong }, { names = { Weak = { type = "TANK", prio = 1 }, Strong = { type = "TANK", prio = 2 } } }),
         "nameplate1 nameplate2", "your priority wins")
     weak.pick, strong.pick = 1, 2
     t.eq(plan({ weak, strong }), "nameplate1 nameplate2", "your Shift-hover order wins")

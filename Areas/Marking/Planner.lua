@@ -3,8 +3,8 @@ local MK = NS.Marking
 
 -- Pack planner: decides which icon each visible mob gets, out of combat. Port of legacy DecidePull
 -- (Core/TankMark_Pull.lua v0.32): fixed icons, then the kill ladder by priority, then CC on the leftovers.
--- Knowledge per mob: learned by name (open world, or the name learned from the %t echo in instances) > learned by
--- signature (instances) > rules (power type x tier).
+-- What's known about a mob: its real name (readable in the open world, learned from the game in instances) > the only name its
+-- body can have here > what its pack says (Packs.lua) > power type x tier. Your entry for that name comes first (MobDB.lua).
 local Planner = MK:RegisterModule("Planner")
 local Rules, Utils = MK.Rules, MK.Utils
 
@@ -13,25 +13,14 @@ Planner.plan = { entries = {}, killOrder = {}, overflow = {}, reserved = {}, pac
 -- =========================================================================
 -- Pure part (no WoW API): tests drive these directly.
 -- =========================================================================
+-- The entry for a mob and how its name is known: "name", "body" (no other mob here has it) or "pack"; nil, "rules" without one.
 function Planner.Knowledge(rec, zoneMobs)
-    if zoneMobs then
-        local name = rec.name or rec.learnedName
-        local e = name and zoneMobs.names[name]
-        if e then return e, "name" end
-        local guess = not name and rec.guess and rec.guess.name     -- nearly certain by its pack (Packs.lua)
-        e = guess and zoneMobs.names[guess]
-        if e then return e, "pack" end
-        e = zoneMobs.sigs[rec.sig] or (rec.sigBase and zoneMobs.sigs[rec.sigBase])
-        if e then return e, "sig" end
-    end
+    local name, source = rec.name or rec.learnedName, "name"
+    if not name then name, source = rec.dataName, "body" end
+    if not name then name, source = rec.guess and rec.guess.name, "pack" end
+    local entry = name and zoneMobs and zoneMobs.names[name]
+    if entry then return entry, source end
     return nil, "rules"
-end
-
--- A body entry nobody tuned: it still has the priority its power type gives. It covers every mob with that body, so what's
--- known about this one (a healer) counts more.
-local function Untouched(entry, rec)
-    return entry.type == "TANK" and not entry.icon
-        and tonumber(entry.prio) == Rules.RoleTierPrio(Rules.RoleFromPower(rec.power), rec.tier)
 end
 
 -- Which mobs a CC mark is kept for, before the tank marks are handed out (user, 2026-12-27: in the combat logs one mob
@@ -45,7 +34,7 @@ local function KeepForCC(c, firstPick)
     return c.noTankMark or not c.urgent
 end
 
--- recs: plate records; zoneMobs: { names, sigs } or nil
+-- recs: plate records; zoneMobs: { names } or nil
 -- ctx: { ladder = {icons in kill order}, ccSlots = {...}, reserved = {[icon] = true},
 --        danger = function(rec) -> number, role = function(rec) -> role, unkickable = function(rec, role) -> boolean } (the last three optional)
 -- danger: how much the mob's casts and swings hurt (Abilities.DangerOf), to break ties; 0 = unknown. role: Abilities.Role.
@@ -69,11 +58,10 @@ function Planner.Build(recs, zoneMobs, ctx)
         local k, source = Planner.Knowledge(rec, zoneMobs)
         if not (k and k.type == "IGNORE") then
             local role = (k and k.role) or (ctx.role and ctx.role(rec)) or Rules.RoleFromPower(rec.power)
-            local prio = k and not (source == "sig" and Untouched(k, rec)) and tonumber(k.prio)
             local guess = rec.guess
             table.insert(pack, {
                 rec = rec, role = role, source = source,
-                prio = prio or Rules.RoleTierPrio(role, rec.tier),
+                prio = k and tonumber(k.prio) or Rules.RoleTierPrio(role, rec.tier),   -- yours, else auto
                 ctype = rec.ctype or (guess and guess.ctype) or nil,
                 immune = guess and guess.immune or rec.immune,
                 fixed = k and tonumber(k.icon),
@@ -372,17 +360,10 @@ function Planner:Rebuild()
     Planner.plan.skipped = skipped
     Planner.plan.onCorpses = onCorpses
     Planner.plan.stale = stale
-    -- Remember the levels each learned model entry is seen at (shown in the mob database window).
-    if zoneMobs then
-        for _, rec in ipairs(recs) do
-            local entry = rec.model and zoneMobs.sigs[rec.sig]
-            if entry then MK.MobDB.NoteLevel(entry, rec.level) end
-        end
-    end
     MK:Fire("PLAN_CHANGED", Planner.plan)
 end
 
--- Name, else the player's note on the signature, else "lvl 15 elite caster"
+-- Name, else "Anvilrage Medic (likely)", else "elite worm melee"
 function Planner.Describe(entryOrRec)
     local rec = entryOrRec.rec or entryOrRec
     return MK.MobDB:Label(rec)

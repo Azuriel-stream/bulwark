@@ -264,8 +264,7 @@ end
 -- =========================================================================
 -- Damage meter (kb/addons/Bulwark.md: [in-game] 2 s after a pull, EnemyDamageTaken lists one row per creature type
 -- fought, with a plain name and creature ID, inside dungeons). It can't say which plate was which, so names from it
--- only go into the mob database: matched to the offline data by name, which gives the body (model) and power type,
--- hence the same signature a plate of that mob has.
+-- only go into the mob database.
 -- =========================================================================
 local POWER_TOKENS = { R = "RAGE", M = "MANA" }
 
@@ -287,20 +286,6 @@ function Learn.DataByName(instanceID, name)
     end
     table.sort(found, function(a, b) return a.model < b.model end)
     return found
-end
-
--- One meter row -> AdoptName arguments: the signatures of every body the name uses, the rules' priority, a level.
--- classification ("elite", "normal", ...) is readable; the data's boss flag wins (either data file).
-function Learn.FromMeterRow(instanceID, name, classification)
-    local rows = Learn.DataByName(instanceID, name)
-    local first = rows[1]
-    local facts = MK.Plates.FactsByName(instanceID, name)
-    local tier = (facts and facts.boss) and "boss" or classification or "normal"
-    local sigs = {}
-    for _, d in ipairs(rows) do table.insert(sigs, MK.Rules.Signature(nil, tier, d.power, d.model)) end
-    local role = MK.Abilities.Role(name, instanceID, MK.Rules.RoleFromPower(first and first.power))
-    local prio = MK.Rules.RoleTierPrio(role, tier)
-    return sigs, prio, first and first.level
 end
 
 -- Is this EnemyDamageTaken row a player rather than a mob? A mind-controlled group member is hostile, so the group's
@@ -345,10 +330,7 @@ function Learn:ReadMeter()
         local name = type(src) == "table" and not Utils.IsSecret(src) and src.name
         if type(name) == "string" and not Utils.IsSecret(name) and name ~= "" and not Learn.IsPlayerRow(src)
             and not Learn.IsCritter(MK.Plates.instanceID, name) then
-            local class = src.classification
-            if Utils.IsSecret(class) or type(class) ~= "string" then class = nil end
-            local sigs, prio, level = Learn.FromMeterRow(MK.Plates.instanceID, name, class)
-            if MK.MobDB:AdoptName(name, sigs, prio, level) then added = added + 1 end
+            if MK.MobDB:AdoptName(name) then added = added + 1 end
         end
     end
     if added > 0 then MK:Debug("learn: %d name(s) from the damage meter", added) end

@@ -1,5 +1,5 @@
 -- Drunk names: the client slurs our name-learning whisper (Learn.Sober), and the one-time clean-up of names saved that
--- way (MobDB.DropSlurred). Also round 2 of the boss priority raise.
+-- way (MobDB.DropSlurred). 
 local H = require("mark_helpers")
 local STRAT = 329
 
@@ -63,15 +63,15 @@ return function(_, t)
     end
     Learned("nameplate1", "Cannon Mashter Willey ...hic!")
     t.eq(Plates.records.nameplate1.learnedName, "Cannon Master Willey", "the plate gets the clean name")
-    t.ok(names["Cannon Master Willey"] and names["Cannon Master Willey"].prio == 1, "saved clean, as a boss")
+    t.ok(names["Cannon Master Willey"] and Plates.records.nameplate1.tier == "boss", "saved clean, as a boss")
     t.eq(names["Cannon Mashter Willey ...hic!"], nil, "the slur isn't saved")
     Learned("nameplate2", "Ghostly Shervant")
     t.eq(Plates.records.nameplate2.learnedName, "Ghostly Shervant", "unknown: shown as heard")
     t.eq(names["Ghostly Shervant"], nil, "but not saved")
     t.eq(#sim.errors, 0, "no Lua errors")
 
-    ------------------------------------------------------------------ clean-up of saved names, and round 2 of the raise
-    local saved = { ["Stratholme"] = { instanceID = STRAT, sigs = {}, names = {
+    ------------------------------------------------------------------ clean-up of saved names
+    local saved = { ["Stratholme"] = { instanceID = STRAT, names = {
         ["Ravaged Cadaver"] = Entry(6), ["Ravaged Cadaver ...hic!"] = Entry(4),
         ["Ghostly Servant"] = Entry(5), ["Ghostly Shervant"] = Entry(5),
         ["Crimson Monk ...hic!"] = Entry(3, { icon = 5 }),      -- no clean twin: keeps its settings
@@ -80,7 +80,7 @@ return function(_, t)
     } } }
     sim = t.fresh(function(s)
         H.install(s)
-        s.env.BulwarkDB = { marking = { mobs = saved, bossPrioRaised = { ["Stratholme"] = { ["Timmy the Cruel"] = 3 } } } }
+        s.env.BulwarkDB = { marking = { mobs = saved, autoPrio = true } }
     end)
     MK = sim.env.Bulwark.Marking
     sim:Advance(10)
@@ -91,21 +91,13 @@ return function(_, t)
     t.ok(names["Shrieking Banshee"] and names["Fleshflayer Ghoul"] and names["Unheard Shade"], "real sh names stay")
     t.ok(MK.db.slurredDropped["Stratholme"]["Ghostly Shervant"], "the old entries are kept aside")
     t.contains(sim.output, "cleaned up 3 name%(s%)", "printed")
-    t.eq(names["Cannon Master Willey"].prio, 1, "round 2 raises a boss missed by round 1")
-    t.eq(names["Timmy the Cruel"].prio, 4, "one raised before and set back by you stays")
-    t.eq(names["Maleki the Pallid"].prio, 7, "a tuned one stays")
-    for _, line in ipairs(sim.output) do
-        t.ok(not tostring(line):find("Bosses left alone", 1, true), "the kept ones aren't listed again")
-    end
-    t.eq(MK.db.bossPrioRaised["Stratholme"]["Timmy the Cruel"], 3, "round 1's old priorities are kept")
 
     -- Once only.
-    names["Cannon Master Willey"].prio = 4
     names["Odd ...hic!"] = Entry(4)
     local db = sim.env.BulwarkDB
     sim = t.fresh(function(s) H.install(s); s.env.BulwarkDB = db end)
     sim:Advance(10)
     names = sim.env.Bulwark.Marking.db.mobs["Stratholme"].names
-    t.ok(names["Cannon Master Willey"].prio == 4 and names["Odd ...hic!"], "neither runs again")
+    t.ok(names["Odd ...hic!"], "not run again")
     t.eq(#sim.errors, 0, "no Lua errors")
 end

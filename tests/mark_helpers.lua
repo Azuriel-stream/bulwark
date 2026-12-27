@@ -8,7 +8,6 @@ function H.rec(token, opts)
         token = token, seq = opts.seq or tonumber(token:match("%d+")) or 0,
         name = opts.name, level = opts.level or 15, tier = opts.tier or "elite",
         power = opts.power or "RAGE", ctype = opts.ctype,
-        sig = string.format("%s|%s|%s", tostring(opts.level or 15), opts.tier or "elite", opts.power or "RAGE"),
     }
 end
 

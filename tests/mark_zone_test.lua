@@ -18,7 +18,7 @@ return function(_, t)
             local realName = s.env.UnitName
             s.env.UnitName = function(u) if u:find("^nameplate") then return nil end return realName(u) end
             s.units.target = nil
-            if saved then s.env.BulwarkDB = { marking = { mobs = saved } } end
+            if saved then s.env.BulwarkDB = { marking = { mobs = saved, autoPrio = true } } end
         end)
     end
     local function plate(s)
@@ -26,19 +26,19 @@ return function(_, t)
         s:Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
         s:Advance(0.5)
     end
-    local SIG = "elite|RAGE|" .. TROGG
+    local NAME = "Ragefire Trogg"   -- the only one with this body, power type and level
 
     ------------------------------------------------------------------ reconnect inside: "" first, no zone event after it
     local s = world("", true, {
-        [""] = { instanceID = 230, names = {}, sigs = { [SIG] = { type = "TANK", prio = 1 } } },
-        ["Ragefire Chasm"] = { names = {}, sigs = { [SIG] = { type = "TANK", prio = 7 } } },
+        [""] = { instanceID = 230, names = { [NAME] = { type = "TANK", prio = 1 } } },
+        ["Ragefire Chasm"] = { names = { [NAME] = { type = "TANK", prio = 7 } } },
     })
     local MK = s.env.Bulwark.Marking
     t.eq(MK.db.mobs[""], nil, "the stray zone is dropped at load")
     plate(s)
     t.eq(MK.Plates.zone, "", "not known yet")
     t.eq(MK.MobDB:Learn("nameplate1"), nil, "learning waits too")
-    t.eq(MK.MobDB:AdoptName("Ragefire Trogg", {}, 4), nil, "so do names")
+    t.eq(MK.MobDB:AdoptName(NAME, 14), nil, "so do names")
     s:Slash("/bwk mark learn 3")
     t.contains(s.output, "hasn't given this zone's name", "and says why")
     MK.MobDB:ForgetUnit("nameplate1")
@@ -52,8 +52,8 @@ return function(_, t)
     t.eq(MK.Plates.zone, "Ragefire Chasm", "asked again until the name is there")
     t.eq(MK.db.mobs["Ragefire Chasm"].instanceID, 389, "the zone remembers its instance")
     local entry = MK.Planner.plan.entries[1]
-    t.eq(entry and entry.prio, 7, "the plan uses your priority")
-    t.eq(MK.db.mobs["Ragefire Chasm"].sigs[SIG].prio, 7, "your entry is untouched")
+    t.eq(entry and entry.prio, 7, "the plan uses your priority, before anyone targeted the mob")
+    t.eq(MK.db.mobs["Ragefire Chasm"].names[NAME].prio, 7, "your entry is untouched")
 
     ------------------------------------------------------------------ walking in: the zone outside lingers
     s = world("Orgrimmar", false)
@@ -64,11 +64,13 @@ return function(_, t)
     s:Fire("PLAYER_ENTERING_WORLD")
     plate(s)
     s:Advance(2)
+    MK.MobDB:AdoptName(NAME, 14)
     t.eq(MK.db.mobs["Orgrimmar"], nil, "a dungeon mob isn't filed under the zone outside")
     where[1] = "Ragefire Chasm"
     s:Fire("ZONE_CHANGED_NEW_AREA")
     s:Advance(1)
-    t.ok(MK.db.mobs["Ragefire Chasm"] and MK.db.mobs["Ragefire Chasm"].sigs[SIG], "recorded once the name is right")
+    MK.MobDB:AdoptName(NAME, 14)
+    t.ok(MK.db.mobs["Ragefire Chasm"] and MK.db.mobs["Ragefire Chasm"].names[NAME], "recorded once the name is right")
 
     ------------------------------------------------------------------ an instance named like the zone outside
     s = world("Dire Maul", false)
@@ -81,7 +83,8 @@ return function(_, t)
     t.eq(MK.Plates.zone, "", "waits at first")
     s:Advance(8)
     t.eq(MK.Plates.zone, "Dire Maul", "then believes it")
-    t.ok(MK.db.mobs["Dire Maul"] and MK.db.mobs["Dire Maul"].sigs[SIG], "and records")
+    MK.MobDB:AdoptName(NAME, 14)
+    t.ok(MK.db.mobs["Dire Maul"] and MK.db.mobs["Dire Maul"].names[NAME], "and records")
 
     ------------------------------------------------------------------ switched off while waiting
     s = world("", true)

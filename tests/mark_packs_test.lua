@@ -71,11 +71,10 @@ return function(_, t)
     end
     local function entry(plan, rec) for _, e in ipairs(plan.entries) do if e.rec == rec then return e end end return {} end
     t.eq(entry(build({ medic }), medic).prio, 1, "recognised healer: priority 1")
-    t.eq(entry(build({ medic }, { names = { Medic = { type = "TANK", prio = 6 } }, sigs = {} }), medic).prio, 6, "your entry for that name")
-    t.eq(entry(build({ medic }, { names = {}, sigs = { [medic.sig] = { type = "TANK", prio = 2 } } }), medic).prio, 1, "a body entry at its default gives way")
-    t.eq(entry(build({ medic }, { names = {}, sigs = { [medic.sig] = { type = "TANK", prio = 3 } } }), medic).prio, 3, "a body entry you tuned stays")
+    t.eq(entry(build({ medic }, { names = { Medic = { type = "TANK", prio = 6 } } }), medic).prio, 6, "your entry for that name")
+    t.eq(entry(build({ medic }, { names = { Medic = { type = "TANK" } } }), medic).prio, 1, "one on auto: the rules")
     medic.learnedName = "Guard"
-    t.eq(entry(build({ medic }, { names = { Medic = { type = "TANK", prio = 6 }, Guard = { type = "TANK", prio = 7 } }, sigs = {} }), medic).prio, 7, "a learned name wins")
+    t.eq(entry(build({ medic }, { names = { Medic = { type = "TANK", prio = 6 }, Guard = { type = "TANK", prio = 7 } } }), medic).prio, 7, "a learned name wins")
 
     -- 4. CC first. a = the healer, b and c = melee, c hits harder.
     local mage = { { mark = 5, class = "MAGE", alive = true } }
@@ -99,15 +98,16 @@ return function(_, t)
     b.unk = true
     t.eq(marks({ a, b, c }, nil, { cc = mage }), "8 5c 7", "a cast no kick stops comes before danger")
     b.unk = nil
-    t.eq(marks({ a, b, c }, { names = {}, sigs = { [b.sig] = { type = "TANK", prio = 1 } } }, { cc = mage }):find("c"), nil, "nothing you put at 1 is controlled")
+    b.learnedName, c.learnedName = "B", "B"
+    t.eq(marks({ a, b, c }, { names = { B = { type = "TANK", prio = 1 } } }, { cc = mage }):find("c"), nil, "nothing you put at 1 is controlled")
     c.pick, b.pick = 1, 2
     t.eq(marks({ a, b, c }, nil, { cc = mage }), "8 5c 7", "the first one you Shift-hovered is killed")
     c.pick, b.pick = nil, nil
     local a2 = hum(4, { healer = true, power = "MANA", dmg = 0, level = 20 })
     t.eq(marks({ a, a2, c }, nil, { cc = mage, ladder = { 8 } }), "8 5c 0", "a healer the tank marks don't reach is controlled first")
     t.eq(marks({ a, a2, c }, nil, { cc = mage }), "8 7 5c", "with tank marks for both healers it isn't")
-    local late = hum(5, { healer = true, power = "MANA", dmg = 50 }); late.sig = "late"
-    t.eq(marks({ late, b, c }, { names = {}, sigs = { late = { type = "TANK", prio = 5 } } }, { cc = mage, ladder = { 8, 7 } }), "7 8 5c",
+    local late = hum(5, { healer = true, power = "MANA", dmg = 50 }); late.learnedName = "Late"
+    t.eq(marks({ late, b, c }, { names = { Late = { type = "TANK", prio = 5 } } }, { cc = mage, ladder = { 8, 7 } }), "7 8 5c",
         "a healer you put later isn't urgent: the dangerous one is controlled")
     t.eq(marks({ a, hum(6, { tier = "normal", dmg = 900 }) }, nil, { cc = mage }), "8 7", "not one that's dead in seconds")
     t.eq(marks({ a, hum(6, { tier = "rare", dmg = 900 }) }, nil, { cc = mage }), "8 7", "nor a rare")

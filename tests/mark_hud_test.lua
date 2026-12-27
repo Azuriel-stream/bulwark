@@ -11,8 +11,7 @@ return function(_, t)
             { icon = 2, role = "KILL" }, { icon = 1, role = "KILL" },
         } } } }
         s.env.BulwarkDB = { marking = { mobs = { ["Ragefire Chasm"] = {
-            names = { ["Taragaman"] = { type = "KILL", prio = 1 } },
-            sigs = { ["elite|MANA|126239"] = { type = "CC", prio = 9 }, ["elite|RAGE|126512"] = { type = "IGNORE" } },
+            names = { ["Taragaman"] = { type = "KILL", prio = 1 }, ["Ragefire Shaman"] = { type = "CC", prio = 9 }, ["Earthborer"] = { type = "IGNORE" } },
         } } } }
     end)
     local rows = old.env.BulwarkCharDB.marking.setup.rows
@@ -23,8 +22,8 @@ return function(_, t)
     t.eq(table.concat(old.env.Bulwark.Marking.Team:GetLadder(), ","), "8,5,4,3,2,1", "off and CC rows leave the ladder")
     local rfc = old.env.BulwarkDB.marking.mobs["Ragefire Chasm"]
     t.eq(rfc.names["Taragaman"].type, "TANK", "mob type Kill becomes Tank")
-    t.eq(rfc.sigs["elite|MANA|126239"].type, "CC", "CC mob stays CC")
-    t.eq(rfc.sigs["elite|RAGE|126512"].type, "IGNORE", "Ignore stays")
+    t.eq(rfc.names["Ragefire Shaman"].type, "CC", "CC mob stays CC")
+    t.eq(rfc.names["Earthborer"].type, "IGNORE", "Ignore stays")
 
     -- Fresh install with a pack in view.
     local sim = t.fresh(function(s)

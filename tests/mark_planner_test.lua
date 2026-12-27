@@ -31,23 +31,35 @@ return function(sim, t)
     t.eq(by.nameplate2, 8, "higher priority still takes skull, whatever the hover order")
     melee14.pick, melee15.pick, caster13.pick = nil, nil, nil
 
-    -- Learned by signature beats rules; learned by name beats signature.
-    local zone = { names = {}, sigs = { [melee14.sig] = { type = "TANK", prio = 1 } } }
-    by = icons(P.Build({ melee14, caster13 }, zone, { ladder = LADDER }))
-    t.eq(by.nameplate1, 8, "signature prio 1 beats the caster rule")
-    local named = H.rec("nameplate4", { name = "Taragaman", level = 14 })
-    zone.names["Taragaman"] = { type = "TANK", prio = 9 }
-    by = icons(P.Build({ named, caster13 }, zone, { ladder = LADDER }))
-    t.eq(by.nameplate2, 8, "name entry (prio 9) beats the signature entry (prio 1)")
+    -- Your entry for a name beats the rules, however the name is known; an entry on auto (no prio) changes nothing.
+    local function known(field, value)
+        local r = H.rec("nameplate4", { level = 14 }); r[field] = value; return r
+    end
+    local zone = { names = { ["Taragaman"] = { type = "TANK", prio = 1 } } }
+    for _, how in ipairs({ { "name", "Taragaman", "name" }, { "learnedName", "Taragaman", "name" }, { "dataName", "Taragaman", "body" },
+                           { "guess", { name = "Taragaman" }, "pack" } }) do
+        local r = known(how[1], how[2])
+        plan = P.Build({ r, caster13 }, zone, { ladder = LADDER })
+        t.eq(icons(plan).nameplate4, 8, how[1] .. ": your priority 1 beats the caster rule")
+        t.eq(plan.entries[1].source, how[3], how[1] .. ": the plan says how it's known")
+    end
+    local other = known("learnedName", "Somebody"); other.dataName, other.guess = "Taragaman", { name = "Taragaman" }
+    t.eq(icons(P.Build({ other, caster13 }, zone, { ladder = LADDER })).nameplate4, 7, "a learned name beats what the body and the pack say")
+    zone.names["Taragaman"] = { type = "TANK" }
+    plan = P.Build({ known("learnedName", "Taragaman"), caster13 }, zone, { ladder = LADDER })
+    t.eq(icons(plan).nameplate2, 8, "on auto the rules decide")
+    t.eq(plan.entries[2].prio, 4, "elite melee")
 
     -- IGNORE, fixed icon, reserved icon.
-    zone = { names = {}, sigs = { [melee14.sig] = { type = "IGNORE" }, [caster13.sig] = { type = "TANK", prio = 5, icon = 5 } } }
+    zone = { names = { A = { type = "IGNORE" }, B = { type = "TANK", prio = 5, icon = 5 } } }
+    melee14.name, caster13.name = "A", "B"
     plan = P.Build({ melee14, caster13, melee15 }, zone, { ladder = LADDER, reserved = { [8] = true } })
     by = icons(plan)
     t.eq(by.nameplate1, nil, "ignored mob gets no icon")
     t.eq(by.nameplate2, 5, "fixed icon honoured")
     t.eq(by.nameplate3, 7, "reserved skull skipped")
     t.ok(plan.reserved[8], "plan carries reserved icons")
+    melee14.name, caster13.name = nil, nil
 
     -- Short ladder: overflow, then CC on a legal slot (open world: creature type known).
     local slots = { { mark = 5, class = "MAGE", alive = true } }
@@ -70,7 +82,7 @@ return function(sim, t)
     -- A mob taught as CC that no CC mark fits still gets a tank mark (it dies too).
     local trogg = H.rec("nameplate1", { level = 14 })
     local shaman = H.rec("nameplate2", { level = 14, power = "MANA", name = "Ragefire Shaman" })
-    zone = { names = { ["Ragefire Shaman"] = { type = "CC", prio = 9 } }, sigs = {} }
+    zone = { names = { ["Ragefire Shaman"] = { type = "CC", prio = 9 } } }
     plan = P.Build({ trogg, shaman }, zone, { ladder = { 8, 7 }, ccSlots = slots, reserved = { [5] = true } })
     by = icons(plan)
     t.eq(by.nameplate1, 8, "trogg tanked on skull")

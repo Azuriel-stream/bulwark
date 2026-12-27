@@ -11,7 +11,7 @@ return function(_, t)
 
     -- 20 zones with saved mobs (more than the list shows at once), plus the zone you're in
     for i = 1, 20 do
-        MK.db.mobs[string.format("Zone %02d", i)] = { names = { ["Mob " .. i] = { type = "TANK", prio = 5 } }, sigs = {} }
+        MK.db.mobs[string.format("Zone %02d", i)] = { names = { ["Mob " .. i] = { type = "TANK", prio = 5 } } }
     end
     local page = H.page(sim, "mobs")
     t.ok(page.zoneDrop:GetLabel():find(here, 1, true), "starts on the zone you're in: " .. tostring(page.zoneDrop:GetLabel()))

@@ -134,21 +134,32 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   control. Mobs that must die first (priority 1, or the first one you Shift-hovered) get a tank mark instead, unless the
   tank marks run out. Never on bosses, rares or (unless you set them to CC) non-elite mobs while tank marks are free. Don't
   want it for a pack? Switch the CC mark off in the HUD.
-- **Recognised by the pack:** before you target a mob, Bulwark works out what it probably is from its body, level, elite or
-  not, and the mobs around it (classic dungeons and raids, Ruins of Lordaeron, Blackmaw Hold). It only acts when it's at least 90 % sure; a
-  name learned by targeting always wins. `/bwk mark plan` says "recognised by its pack" or "role by its pack".
-- **Mob names in dungeons:** the game hides mob names and marks from addons inside dungeons. When you target a mob,
-  Bulwark sends you a hidden whisper with `%t`; the game fills in the mob's name and mark, so Bulwark learns them.
-  You normally don't see these whispers (one can show up if a boss fight starts just as it's sent). Tab through a
-  pack before announcing. Not during boss fights (the game blocks it). The name also tells Bulwark which mob is a
-  boss (killed first, never crowd-controlled), its creature type and what it's immune to.
-  After each fight, the game's damage meter also tells Bulwark which mobs you fought. Marks other players put on
-  are learned the same way: the announcement names those mobs too, `/bwk mark plan` shows who wears an icon, and an
-  icon on a mob Bulwark saw die is reused even when its corpse is out of range.
-- **Mobs page:** what Bulwark learned per zone (priority, type, fixed icon, CC class), page by page. In dungeons,
-  each mob gets its own entry under its real name once Bulwark learns it, starting with the settings of the body
-  entry it matched ("Searing Blade Cultist +2"); existing entries are never changed, and body entries stay as the
-  fallback for mobs not learned yet.
+- **How Bulwark knows which mob is which:** inside dungeons the game hides mob names from addons, so Bulwark works in two steps.
+  1. **Before you target a mob: an estimate.** Bulwark sees the mob's body, level, elite or not, and mana or rage. In dungeons
+     and raids it has data for (classic ones, Ruins of Lordaeron, Blackmaw Hold), that is often enough: only one mob there looks
+     like that. If several do, the mobs around it help to tell them apart. Bulwark acts on such a guess only when it's at least
+     90 % sure; otherwise it goes by mana (caster) or rage (melee), elite or not.
+  2. **Once you target it: its real name.** The game then fills in the name for Bulwark (a hidden whisper to yourself with `%t`).
+     That's exact and always beats the estimate. It decides whether the mob is a boss (killed first, never crowd-controlled),
+     a healer, how dangerous it is, its creature type and what it's immune to. It also helps to recognise the mobs around it.
+
+  **For the best marks, Tab through a pack before you mark it**, or sweep over it with the pick key (Marking > Keys), which keeps
+  your target. Some mobs can't be told apart any other way: the Scarlets in Stratholme all share one look, healers included. In
+  dungeons without data, targeting is the only way to know more than caster or melee. The name belongs to that one mob while
+  its nameplate is in view, so target each new pack.
+
+  Limits: names can't be learned during boss fights (the game blocks it), so target the adds before the pull. While your character
+  is drunk the game slurs names; Bulwark cleans up the ones it can and doesn't save the rest. You normally don't see the
+  whispers (one can show up if a boss fight starts just as it's sent).
+  `/bwk mark plan` says how each mob is known: `name` (targeted), `body` (only one mob looks like that), `pack` (recognised by
+  its pack) for a mob on your Mobs page, plus "(likely)" behind a guessed name.
+- **Marks in dungeons:** marks other players put on are learned the same way, when you target the mob: the announcement names
+  those mobs too, `/bwk mark plan` shows who wears an icon, and an icon on a mob Bulwark saw die is reused even when its
+  corpse is out of range.
+- **Mobs page:** the mobs known in each zone, by name, page by page. In dungeons the list fills itself as you target mobs, and
+  after each fight from the game's damage meter. Every mob starts on **auto**: Bulwark decides its priority from what it knows about the mob,
+  and the number in brackets shows what that gives. Change an entry only when you want something else (priority, type, fixed icon, CC class);
+  yours always wins, and right-click puts priority or icon back on auto.
 - **Briefing page:** per dungeon, every mob's casts with Bulwark's default priority; set your own (must, should,
   info, ignore) and a note for the group. Saved by mob name, for every dungeon. A green check marks casts seen in
   play; grey text in a note box is a curated hint. See Briefing below.

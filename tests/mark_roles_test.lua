@@ -90,15 +90,15 @@ return function(_, t)
     t.eq(order({ boss, small, kick }), "Medic > Big Boss > Kickable", "also a non-elite one (priority 2)")
     t.eq(order({ small, rec(7, "Medic") }), "Medic > Medic", "without a boss nothing changes...")
     t.eq(Planner.Build({ small, rec(7, "Medic") }, nil, ctx()).killOrder[1], "nameplate7", "...the elite healer comes first")
-    t.eq(order({ boss, medic }, { names = { Medic = { type = "TANK", prio = 3 } }, sigs = {} }), "Big Boss > Medic", "a healer you put later stays later")
-    t.eq(order({ boss, small }, { names = { ["Big Boss"] = { type = "TANK", prio = 1 }, Medic = { type = "TANK", prio = 4 } }, sigs = {} }), "Big Boss > Medic", "also a non-elite one")
-    t.eq(order({ kick, boss }, { names = { Kickable = { type = "TANK", prio = 1 } }, sigs = {} }), "Big Boss > Kickable", "same priority: the boss before a caster, although that one is more dangerous")
+    t.eq(order({ boss, medic }, { names = { Medic = { type = "TANK", prio = 3 } } }), "Big Boss > Medic", "a healer you put later stays later")
+    t.eq(order({ boss, small }, { names = { ["Big Boss"] = { type = "TANK", prio = 1 }, Medic = { type = "TANK", prio = 4 } } }), "Big Boss > Medic", "also a non-elite one")
+    t.eq(order({ kick, boss }, { names = { Kickable = { type = "TANK", prio = 1 } } }), "Big Boss > Kickable", "same priority: the boss before a caster, although that one is more dangerous")
     boss.pick, medic.pick = 1, 2
     t.eq(order({ boss, medic }), "Big Boss > Medic", "your Shift-hover order wins")
     boss.pick, medic.pick = nil, nil
     t.eq(order({ rec(8, "Medic", { tier = "boss" }), rec(9, "Medic") }), "Medic > Medic", "a boss that heals is still a boss...")
     t.eq(Planner.Build({ rec(8, "Medic", { tier = "boss" }), rec(9, "Medic") }, nil, ctx()).killOrder[1], "nameplate9", "...its healer add dies first")
-    local two = { names = { Medic = { type = "TANK", prio = 2 }, Kickable = { type = "TANK", prio = 2 } }, sigs = {} }
+    local two = { names = { Medic = { type = "TANK", prio = 2 }, Kickable = { type = "TANK", prio = 2 } } }
     t.eq(order({ kick, medic }, two), "Medic > Kickable", "same priority: the healer, although the other is more dangerous")
     two.names.Medic.prio = 5
     t.eq(order({ kick, medic }, two), "Kickable > Medic", "your own priority wins")
@@ -119,45 +119,12 @@ return function(_, t)
     t.eq(sheep({ first, bolter, kick2 }), "Bolter", "the caster no kick stops, not the kill-last one")
     t.eq(sheep({ first, hum(2, "Webber"), kick2 }), "Webber", "also a melee mob with a kick-proof web")
     t.eq(sheep({ first, hum(2, "Whirler"), kick2 }), "Whirler", "otherwise the most dangerous (user, 2026-12-27)")
-    t.eq(sheep({ first, bolter, kick2 }, { names = { Kickable = { type = "CC", prio = 2 } }, sigs = {} }), "Kickable", "one you taught as CC comes first")
+    t.eq(sheep({ first, bolter, kick2 }, { names = { Kickable = { type = "CC", prio = 2 } } }), "Kickable", "one you taught as CC comes first")
     t.eq(sheep({ first, hum(2, "Medic", { power = "MANA", level = 20 }), hum(3, "Kickable", { power = "MANA" }) }), "Medic", "a second healer before a kickable caster")
     t.eq(sheep({ first, hum(2, "Bolter", { power = "MANA", tier = "rare" }) }), nil, "rares are never CC'd")
     t.eq(#sim.errors, 0, "no Lua errors")
 
-    -- 6. Entries saved before: raised once, only at the old default.
-    local function Entry(p, o) o = o or {}; o.type, o.prio = o.type or "TANK", p; return o end
-    local saved = {
-        ["Stratholme"] = { instanceID = STRAT, sigs = {}, names = {
-            ["Crimson Priest"] = Entry(2), ["Crimson Defender"] = Entry(4),   -- 4: from the damage meter
-            ["Crimson Initiate"] = Entry(5),                                  -- tuned
-            ["Crimson Battle Mage"] = Entry(2), ["Crimson Guardsman"] = Entry(4) } },
-        ["Uldaman"] = { instanceID = 70, sigs = {}, names = { ["Earthen Guardian"] = Entry(4), ["Stone Keeper"] = Entry(4, { type = "IGNORE" }) } },
-        ["Ragefire Chasm"] = { instanceID = 389, names = {}, sigs = { ["elite|MANA|126239"] = Entry(2, { levels = { 14, 14 } }), ["elite|RAGE|126239"] = Entry(4) } },
-        -- One body, two casters: a healer (Twilight Acolyte) and one that isn't.
-        ["Blackfathom Deeps"] = { instanceID = 48, names = {}, sigs = { ["elite|MANA|878772"] = Entry(2, { levels = { 24, 25 } }) } },
-        ["Stormwind"] = { sigs = {}, names = { ["Crimson Priest"] = Entry(2) } },
-    }
-    sim = t.fresh(function(s) H.install(s); s.env.BulwarkDB = { marking = { mobs = saved } } end)
-    MK = sim.env.Bulwark.Marking
-    sim:Advance(10)
-    local names = MK.db.mobs["Stratholme"].names
-    t.ok(names["Crimson Priest"].prio == 1 and names["Crimson Defender"].prio == 1, "healers raised")
-    t.eq(names["Crimson Initiate"].prio, 5, "tuned: left alone")
-    t.ok(names["Crimson Battle Mage"].prio == 2 and names["Crimson Guardsman"].prio == 4, "others left alone")
-    t.ok(MK.db.mobs["Uldaman"].names["Earthen Guardian"].prio == 3 and MK.db.mobs["Uldaman"].names["Stone Keeper"].prio == 4, "whirlwind raised, ignored one not")
-    t.ok(MK.db.mobs["Ragefire Chasm"].sigs["elite|MANA|126239"].prio == 1 and MK.db.mobs["Ragefire Chasm"].sigs["elite|RAGE|126239"].prio == 4, "body entry of the Shaman raised")
-    t.eq(MK.db.mobs["Blackfathom Deeps"].sigs["elite|MANA|878772"].prio, 2, "a body healers share with others stays")
-    t.eq(MK.db.mobs["Stormwind"].names["Crimson Priest"].prio, 2, "outside dungeons untouched")
-    t.contains(sim.output, "4 mob%(s%)", "number printed")
-    t.contains(sim.output, "Stratholme:|r Crimson Defender %(4%), Crimson Priest %(2%)", "listed with the old priority")
-    t.eq(MK.db.rolePrioRaised["Stratholme"]["Crimson Priest"], 2, "old priority saved")
-    names["Crimson Priest"].prio = 2
-    local db = sim.env.BulwarkDB
-    sim = t.fresh(function(s) H.install(s); s.env.BulwarkDB = db end)
-    sim:Advance(10)
-    t.eq(sim.env.Bulwark.Marking.db.mobs["Stratholme"].names["Crimson Priest"].prio, 2, "not raised again")
-
-    -- 7. In a dungeon: new entries and the real plan.
+    -- 6. In a dungeon: the real plan.
     sim = t.fresh(function(s)
         H.install(s)
         s.zone = "Stratholme"
@@ -170,17 +137,9 @@ return function(_, t)
         sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i)
     end
     sim:Advance(1)
-    t.eq(MK.db.mobs["Stratholme"].names["Crimson Priest"].prio, 1, "recorded as a healer")
     MK.Planner:Rebuild()
     t.eq(table.concat(MK.Planner.plan.killOrder, " "), "nameplate3 nameplate2 nameplate1", "Priest, Battle Mage, Guardsman")
     sim:Slash("/bwk mark plan")
     t.contains(sim.output, "Crimson Priest .*heals others, danger ~%d+", "/bwk mark plan says why")
-    -- A name learned later takes the body's settings, but a healer isn't held back by the body's untouched caster default.
-    local zone = MK.db.mobs["Stratholme"]
-    zone.sigs["elite|MANA|1"], zone.sigs["elite|MANA|2"] = Entry(2), Entry(6)
-    MK.MobDB:AdoptName("Crimson Initiate", { "elite|MANA|1" }, 1, 57)
-    t.eq(zone.names["Crimson Initiate"].prio, 1, "healer over the body's default")
-    MK.MobDB:AdoptName("Crimson Defender", { "elite|MANA|2" }, 1, 57)
-    t.eq(zone.names["Crimson Defender"].prio, 6, "the body's tuned priority carries over")
     t.eq(#sim.errors, 0, "no Lua errors in the dungeon")
 end
