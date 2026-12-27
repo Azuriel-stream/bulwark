@@ -33,11 +33,10 @@ MK.DefaultConfig = {
     -- locked = true: the title bar doesn't drag.
     hud = { collapsed = false },
     -- Learned mobs, per zone: [zone] = { names = { [name] = entry }, instanceID }
-    -- entry = { prio = 1-9 or nil (auto), type = "TANK"|"CC"|"IGNORE", icon = 1-8 (optional fixed icon), class, levels }
+    -- entry = { choice = "FIRST"|"LAST"|"CC"|"IGNORE" or nil (auto), levels }
     mobs = {},
     -- slurredDropped = { [zone] = { [name] = entry } }: drunk names cleaned up (MobDB.DropSlurred)
     -- autoPrio = true: body entries removed and saved priorities put on auto, once (MobDB.ResetToAuto)
-    keysMoved = false,      -- the old TankMarkForever key bindings were moved to Bulwark's buttons (Keys.lua)
 }
 
 -- Per character (BulwarkCharDB.marking): each character has its own group, so its own team setup.

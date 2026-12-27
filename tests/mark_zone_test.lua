@@ -30,18 +30,14 @@ return function(_, t)
 
     ------------------------------------------------------------------ reconnect inside: "" first, no zone event after it
     local s = world("", true, {
-        [""] = { instanceID = 230, names = { [NAME] = { type = "TANK", prio = 1 } } },
-        ["Ragefire Chasm"] = { names = { [NAME] = { type = "TANK", prio = 7 } } },
+        [""] = { instanceID = 230, names = { [NAME] = { choice = "FIRST" } } },
+        ["Ragefire Chasm"] = { names = { [NAME] = { choice = "LAST" } } },
     })
     local MK = s.env.Bulwark.Marking
     t.eq(MK.db.mobs[""], nil, "the stray zone is dropped at load")
     plate(s)
     t.eq(MK.Plates.zone, "", "not known yet")
-    t.eq(MK.MobDB:Learn("nameplate1"), nil, "learning waits too")
-    t.eq(MK.MobDB:AdoptName(NAME, 14), nil, "so do names")
-    s:Slash("/bwk mark learn 3")
-    t.contains(s.output, "hasn't given this zone's name", "and says why")
-    MK.MobDB:ForgetUnit("nameplate1")
+    t.eq(MK.MobDB:AdoptName(NAME, 14), nil, "names wait too")
     s:Advance(5)
     t.eq(MK.db.mobs[""], nil, "nothing saved under an empty name")
     for _, line in ipairs(s.output) do
@@ -52,8 +48,8 @@ return function(_, t)
     t.eq(MK.Plates.zone, "Ragefire Chasm", "asked again until the name is there")
     t.eq(MK.db.mobs["Ragefire Chasm"].instanceID, 389, "the zone remembers its instance")
     local entry = MK.Planner.plan.entries[1]
-    t.eq(entry and entry.prio, 7, "the plan uses your priority, before anyone targeted the mob")
-    t.eq(MK.db.mobs["Ragefire Chasm"].names[NAME].prio, 7, "your entry is untouched")
+    t.eq(entry and entry.choice, "LAST", "the plan uses your choice, before anyone targeted the mob")
+    t.eq(MK.db.mobs["Ragefire Chasm"].names[NAME].choice, "LAST", "your entry is untouched")
 
     ------------------------------------------------------------------ walking in: the zone outside lingers
     s = world("Orgrimmar", false)

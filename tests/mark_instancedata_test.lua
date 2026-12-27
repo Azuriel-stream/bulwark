@@ -67,9 +67,9 @@ return function(_, t)
     t.ok(not Rules.CCImmune("WARLOCK", "Humanoid", "B"), "warlock on a humanoid = fear")
     t.ok(Rules.CCImmune("ROGUE", "Humanoid", "K"), "sap blocked by knockout immunity")
     local slots = { { mark = 5, class = "MAGE", alive = true } }
-    t.eq(Rules.SelectCCSlot(nil, "Humanoid", slots, false, "P"), nil, "no sheep on a polymorph-immune mob")
-    t.eq(Rules.SelectCCSlot(nil, "Elemental", slots, false, nil), nil, "no sheep on an elemental")
-    t.eq(Rules.SelectCCSlot("MAGE", nil, slots, true, "P"), nil, "taught CC still respects immunity")
+    t.eq(Rules.SelectCCSlot("Humanoid", slots, false, "P"), nil, "no sheep on a polymorph-immune mob")
+    t.eq(Rules.SelectCCSlot("Elemental", slots, false, nil), nil, "no sheep on an elemental")
+    t.eq(Rules.SelectCCSlot(nil, slots, true, "P"), nil, "your CC still respects immunity")
 
     -- In the sim: kill ladder = skull only, moon = Lumen's sheep. The mobs' types come from the
     -- data, so the sheep is legal.

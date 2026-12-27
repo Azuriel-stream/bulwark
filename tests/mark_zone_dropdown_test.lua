@@ -3,7 +3,7 @@
 local H = require("mark_helpers")
 
 return function(_, t)
-    local sim = t.fresh(function(s) H.install(s) end)
+    local sim = t.fresh(function(s) H.install(s); s.env.IsInInstance = function() return true, "party" end end)
     local env = sim.env
     local MK = env.Bulwark.Marking
     local Kit = env.Bulwark.Kit
@@ -11,7 +11,7 @@ return function(_, t)
 
     -- 20 zones with saved mobs (more than the list shows at once), plus the zone you're in
     for i = 1, 20 do
-        MK.db.mobs[string.format("Zone %02d", i)] = { names = { ["Mob " .. i] = { type = "TANK", prio = 5 } } }
+        MK.db.mobs[string.format("Zone %02d", i)] = { names = { ["Mob " .. i] = {} } }
     end
     local page = H.page(sim, "mobs")
     t.ok(page.zoneDrop:GetLabel():find(here, 1, true), "starts on the zone you're in: " .. tostring(page.zoneDrop:GetLabel()))
@@ -38,34 +38,6 @@ return function(_, t)
     t.eq(page.zone, "Zone 03", "page switched to the picked zone")
     t.ok(page.zoneDrop:GetLabel():find("Zone 03", 1, true), "dropdown shows it")
     t.ok(page.rows[1]:IsShown() and page.rows[1].label:GetText() == "Mob 3", "its mobs listed")
-
-    -- Row icon and CC class: picked from lists (were click-to-cycle)
-    local function pickIn(key)
-        for _, r in ipairs(list.rows) do
-            if r:IsShown() and r.option.key == key then r:Click() return true end
-        end
-    end
-    local entry = MK.db.mobs["Zone 03"].names["Mob 3"]
-    page.rows[1].icon:Click()
-    t.ok(pickIn(4), "icon list has the triangle")
-    t.eq(entry.icon, 4, "icon picked")
-    t.ok(page.rows[1].iconTex:IsShown(), "row shows the icon")
-    page.rows[1].icon:Click()
-    pickIn(0)
-    t.eq(entry.icon, nil, "auto picked")
-    page.rows[1].icon:Click()
-    pickIn(8)
-    page.rows[1].icon:Click("RightButton")
-    t.eq(entry.icon, nil, "right-click back to auto")
-    MK.MobDB:CycleType(entry) -- Tank -> CC: the class button shows
-    page:refresh()
-    t.ok(page.rows[1].class:IsShown(), "CC row shows the class button")
-    page.rows[1].class:Click()
-    t.ok(pickIn("WARLOCK"), "class list has Warlock")
-    t.eq(entry.class, "WARLOCK", "class picked")
-    page.rows[1].class:Click()
-    pickIn("")
-    t.eq(entry.class, nil, "any picked")
 
     -- Arrows still step to the neighbours
     page.nextZone:Click()

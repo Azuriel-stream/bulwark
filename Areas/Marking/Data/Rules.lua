@@ -53,28 +53,22 @@ function Rules.CCImmune(class, creatureType, immune)
 end
 
 -- Pick a CC mark from the CC slots ({ mark, class, race, alive, used, disabled }), or nil.
--- Pass 1 prefers the authored class if legal; pass 2 takes the first legal slot. Unknown creature type
--- (inside instances when the offline data can't tell) degrades to authored-class-only; a mob the player taught as CC
--- without a class (taughtCC) takes the first eligible slot: the player vouched that it can be CC'd.
+-- The first legal slot. Unknown creature type (inside instances when the offline data can't tell): none, unless the player
+-- set the mob to CC (chosenCC): they vouched that it can be CC'd, so the first eligible slot.
 -- immune: the mob's CC immunity letters (offline data), or nil.
-function Rules.SelectCCSlot(authoredClass, creatureType, slots, taughtCC, immune)
+function Rules.SelectCCSlot(creatureType, slots, chosenCC, immune)
     local function eligible(s)
         return s.alive and not s.used and not s.disabled
             and not Rules.CCImmune(s.class, creatureType, immune)
     end
     if creatureType and Rules.CCMap[creatureType] then
-        if authoredClass and Rules.IsLegalCC(authoredClass, creatureType) then
-            for _, s in ipairs(slots) do
-                if s.class == authoredClass and eligible(s) then return s.mark end
-            end
-        end
         for _, s in ipairs(slots) do
             if eligible(s) and Rules.IsLegalCC(s.class, creatureType) then return s.mark end
         end
         return nil
     end
     for _, s in ipairs(slots) do
-        if eligible(s) and (s.class == authoredClass or (taughtCC and not authoredClass)) then return s.mark end
+        if chosenCC and eligible(s) then return s.mark end
     end
     return nil
 end
@@ -86,10 +80,9 @@ local TIER_BUCKET = {
     worldboss = "boss", boss = "boss",
 }
 
--- Kill priorities: 1-9, lower = killed first. A mob on auto sits in the middle (you can put others before or after it), a boss
--- at the front. Among equals the planner decides by how much a mob hurts for its health (user, 2026-12-27: a role alone says
+-- Kill order, lower = killed first: the mobs you set to Kill first, then a boss, then every mob on auto, then Kill last. Among equals the planner decides by how much a mob hurts for its health (user, 2026-12-27: a role alone says
 -- little: in the recorded runs a melee mob was often the better first kill).
-Rules.AUTO_PRIO, Rules.BOSS_PRIO = 5, 1
+Rules.FIRST_PRIO, Rules.BOSS_PRIO, Rules.AUTO_PRIO, Rules.LAST_PRIO = 0, 1, 5, 9
 
 -- Which of two mobs the data doesn't know dies first: healers, casters, melee that strikes everyone around it, other melee.
 Rules.ROLE_ORDER = { HEALER = 1, CASTER = 2, WHIRL = 3, MELEE = 4 }

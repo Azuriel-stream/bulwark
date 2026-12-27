@@ -138,41 +138,15 @@ local rowData = {}   -- plain table, not frame fields (unset frame fields aren't
 local NONE = { entry = {}, key = "" }
 local function D(i) return rowData[i] or NONE end
 
-local function ClassLabel(class)
-    if not class then return L["MOBS_ANY"] end
-    local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or class
-    if color and color.colorStr then return "|c" .. color.colorStr .. name .. "|r" end
-    return name
+-- "Auto (boss)": auto kills it first.
+local function ChoiceLabel(zone, name, choice)
+    if choice then return L["CHOICE_" .. choice] end
+    return MK.MobDB.IsBoss(zone, name) and L["CHOICE_AUTO_BOSS"] or L["CHOICE_AUTO"]
 end
 
-local function IconOptions()
-    local opts = { { key = 0, label = L["MOBS_AUTO"] } }
-    for icon = 8, 1, -1 do
-        opts[#opts + 1] = { key = icon, label = L["ICON_" .. icon], icon = Utils.ICON_TEXTURE,
-                            iconCoords = { Utils.IconTexCoord(icon) } }
-    end
-    return opts
-end
-
--- "auto", "auto (1)" for a boss, or your own number.
-local function PrioLabel(zone, name, entry)
-    if entry.prio then return tostring(entry.prio) end
-    local auto = MK.MobDB.AutoPrio(zone, name)
-    return auto and string.format(L["MOBS_AUTO_PRIO"], auto) or L["MOBS_AUTO"]
-end
-
-local function PrioOptions(zone, name)
-    local opts = { { key = 0, label = PrioLabel(zone, name, {}) } }
-    for prio = 1, 9 do
-        opts[#opts + 1] = { key = prio, label = prio == 1 and L["MOBS_PRIO_FIRST"] or prio == 9 and L["MOBS_PRIO_LAST"] or tostring(prio) }
-    end
-    return opts
-end
-
-local function ClassOptions()
-    local opts = { { key = "", label = L["MOBS_ANY"] } }
-    for _, class in ipairs(MK.MobDB.CC_CLASSES) do opts[#opts + 1] = { key = class, label = ClassLabel(class) } end
+local function ChoiceOptions(zone, name)
+    local opts = { { key = "AUTO", label = ChoiceLabel(zone, name) } }
+    for _, choice in ipairs(MK.MobDB.CHOICES) do opts[#opts + 1] = { key = choice, label = L["CHOICE_" .. choice] } end
     return opts
 end
 
@@ -188,47 +162,34 @@ local function MobRow(parent, i)
     row.levels:SetWidth(34)
     row.label = Kit.Text(row, 12)
     row.label:SetPoint("LEFT", 40, 0)
-    row.label:SetWidth(190)
+    row.label:SetWidth(380)
 
-    row.type = Kit.Button(row, "", 64, function() MK.MobDB:CycleType(D(i).entry) end)
-    row.type:SetPoint("LEFT", 238, 0)
-    Kit.Tooltip(row.type, L["SETUP_ROLE"], L["MOBS_TYPE_DESC"])
-    row.prio = Kit.AttachList(Kit.Button(row, "", 84), function() return PrioOptions(page.zone, D(i).key) end,
-        function() return D(i).entry.prio or 0 end,
-        function(prio) MK.MobDB:SetPrio(D(i).entry, prio ~= 0 and prio or nil) end, 130,
-        function() MK.MobDB:SetPrio(D(i).entry, nil) end)
-    row.prio:SetPoint("LEFT", row.type, "RIGHT", 6, 0)
-    Kit.Tooltip(row.prio, L["MOBS_PRIO"], L["MOBS_PRIO_DESC"])
-    -- Icon and CC class: picked from a list (user 2026-11-14: were click-to-cycle)
-    row.icon = Kit.AttachList(Kit.Button(row, "", 56), IconOptions,
-        function() return D(i).entry.icon or 0 end,
-        function(icon) MK.MobDB:SetIcon(D(i).entry, icon ~= 0 and icon or nil) end, 130,
-        function() MK.MobDB:ClearIcon(D(i).entry) end)
-    row.icon:SetPoint("LEFT", row.prio, "RIGHT", 6, 0)
-    row.iconTex = row.icon:CreateTexture(nil, "OVERLAY")
-    row.iconTex:SetSize(18, 18)
-    row.iconTex:SetPoint("CENTER", -6, 0)
-    row.iconTex:SetTexture(Utils.ICON_TEXTURE)
-    Kit.Tooltip(row.icon, L["MOBS_ICON"], L["MOBS_ICON_DESC"])
-    row.class = Kit.AttachList(Kit.Button(row, "", 88), ClassOptions,
-        function() return D(i).entry.class or "" end,
-        function(class) MK.MobDB:SetClass(D(i).entry, class ~= "" and class or nil) end, 120)
-    row.class:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-    Kit.Tooltip(row.class, L["TYPE_CC"], L["MOBS_CLASS_DESC"])
+    -- One choice per mob (user, 2026-12-27); right-click: back to auto.
+    row.choice = Kit.AttachList(Kit.Button(row, "", 130), function() return ChoiceOptions(page.zone, D(i).key) end,
+        function() return D(i).entry.choice or "AUTO" end,
+        function(choice) MK.MobDB:SetChoice(D(i).entry, choice ~= "AUTO" and choice or nil) end, 130,
+        function() MK.MobDB:SetChoice(D(i).entry, nil) end)
+    row.choice:SetPoint("LEFT", 430, 0)
+    Kit.Tooltip(row.choice, L["MOBS_CHOICE"], L["MOBS_CHOICE_DESC"])
     row.delete = Kit.Button(row, "X", 26, function()
         if rowData[i] then MK.MobDB:Delete(page.zone, D(i).key) end
     end)
-    row.delete:SetPoint("LEFT", row.class, "RIGHT", 6, 0)
+    row.delete:SetPoint("LEFT", row.choice, "RIGHT", 6, 0)
     return row
 end
 
+-- The dungeons with saved mobs, and the one you're in. The open world isn't listed by itself: marking there goes by the rules.
+local function MobZones()
+    return MK.MobDB:Zones(MK.Plates.inInstance and MK.Plates.zone or nil)
+end
+
 local function StepZone(delta)
-    local zones = MK.MobDB:Zones(MK.Plates.zone)
+    local zones = MobZones()
     if #zones == 0 then return end
     local idx = 1
     for i, z in ipairs(zones) do if z == mobsPage.zone then idx = i end end
     idx = (idx - 1 + delta) % #zones + 1
-    mobsPage.zone, mobsPage.page = zones[idx], 1
+    mobsPage.zone, mobsPage.page, mobsPage.picked = zones[idx], 1, true
     mobsPage:refresh()
 end
 
@@ -242,14 +203,14 @@ mobsPage = NS:AddPage(area.key, {
         -- Any zone in one click (user 2026-11-14); the arrows still step to the neighbours.
         page.zoneDrop = Kit.Dropdown(parent, 320, function()
             local opts = {}
-            for _, zone in ipairs(MK.MobDB:Zones(MK.Plates.zone)) do
+            for _, zone in ipairs(MobZones()) do
                 local label = string.format(L["MOBS_ZONE"], zone, #MK.MobDB:Entries(zone))
                 if zone == MK.Plates.zone then label = label .. " " .. L["MOBS_ZONE_HERE"] end
                 opts[#opts + 1] = { key = zone, label = label }
             end
             return opts
         end, function() return page.zone end, function(zone)
-            page.zone, page.page = zone, 1
+            page.zone, page.page, page.picked = zone, 1, true
             page:refresh()
         end)
         page.zoneDrop:SetPoint("LEFT", page.prevZone, "RIGHT", 6, 0)
@@ -266,16 +227,6 @@ mobsPage = NS:AddPage(area.key, {
         for i = 2, MOB_ROWS do page.rows[i]:SetPoint("TOPLEFT", 10, -10 - (i - 1) * MOB_ROW_H) end
 
         local by = -34 - (MOB_ROWS * MOB_ROW_H + 50) - 10
-        local learn = Kit.Button(parent, L["BTN_LEARN_TARGET"], 130, function()
-            if MK.Plates.zone == "" then MK:Print(L["ZONE_UNKNOWN"]) return end
-            local saved, label, nameless = MK.MobDB:Learn("target")
-            if saved then MK:Print(L["LEARN_SAVED"], label, L["TYPE_" .. saved.type])
-            else MK:Print(nameless and L["LEARN_NO_NAME"] or L["LEARN_NO_UNIT"]) end
-            page.zone = MK.Plates.zone
-            page:refresh()
-        end)
-        learn:SetPoint("TOPLEFT", 0, by)
-        Kit.Tooltip(learn, L["BTN_LEARN_TARGET"], L["BTN_LEARN_TARGET_DESC"])
         page.nextPage = Kit.Button(parent, L["BTN_NEXT"], 28, function() page.page = page.page + 1; page:refresh() end)
         page.nextPage:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, by)
         page.pageText = Kit.Text(parent, 12)
@@ -284,10 +235,14 @@ mobsPage = NS:AddPage(area.key, {
         page.prevPage:SetPoint("RIGHT", page.pageText, "LEFT", -8, 0)
     end,
     refresh = function(page)
-        local zones = MK.MobDB:Zones(MK.Plates.zone)
-        local found = false
-        for _, z in ipairs(zones) do if z == page.zone then found = true end end
-        if not found then page.zone = MK.Plates.zone ~= "" and MK.Plates.zone or zones[1] end
+        local zones = MobZones()
+        local found, here = false, nil
+        for _, z in ipairs(zones) do
+            if z == page.zone then found = true end
+            if z == MK.Plates.zone then here = z end
+        end
+        -- Until you pick a zone the page follows you.
+        if not (found and page.picked) then page.zone, page.picked = here or zones[1], nil end
         local entries = page.zone and MK.MobDB:Entries(page.zone) or {}
         page.zoneDrop:Refresh()
         page.zoneDrop:SetActive(#zones > 0)
@@ -307,21 +262,7 @@ mobsPage = NS:AddPage(area.key, {
                 local e = data.entry
                 row.levels:SetText(MK.MobDB.LevelText(e) or "")
                 row.label:SetText(data.label)
-                row.type:SetLabel(L["TYPE_" .. (e.type or "TANK")])
-                local killOrCC = e.type ~= "IGNORE"
-                row.prio:SetLabel(killOrCC and PrioLabel(page.zone, data.key, e) or "-")
-                row.prio:SetActive(killOrCC)
-                row.icon:SetActive(killOrCC)
-                if e.icon then
-                    row.icon:SetLabel("")
-                    row.iconTex:SetTexCoord(Utils.IconTexCoord(e.icon))
-                    row.iconTex:Show()
-                else
-                    row.icon:SetLabel(L["MOBS_AUTO"])
-                    row.iconTex:Hide()
-                end
-                row.class:SetShown(e.type == "CC")
-                row.class:SetLabel(ClassLabel(e.class))
+                row.choice:SetLabel(ChoiceLabel(page.zone, data.key, e.choice))
             end
         end
     end,
@@ -662,7 +603,7 @@ NS:AddPage(area.key, {
 })
 
 ---------------------------------------------------------------------------------------------------------------
--- Keys (bindings, old macros)
+-- Keys
 ---------------------------------------------------------------------------------------------------------------
 
 local KEY_ROWS = {
@@ -690,32 +631,12 @@ NS:AddPage(area.key, {
             page.keys[def.button] = key
         end
         Note(card, NS.L["MARK_KEYS_WHERE"], 16, -42 - #KEY_ROWS * 26 - 4, 600)
-
-        local macros = Card(parent, NS.L["MARK_CARD_MACROS"], y - (40 + #KEY_ROWS * 26 + 30) - 10, 110)
-        page.macros = Kit.Paragraph(macros, "", 600, 12)
-        page.macros:SetPoint("TOPLEFT", 16, -42)
-        local move = Kit.Button(macros, NS.L["MARK_BTN_MOVE_KEYS"], 200, function()
-            local moved = MK.Keys.MoveOldBindings()
-            if moved == nil then
-                MK:Print(L["COMBAT_LOCKED"])
-            elseif #moved > 0 then
-                MK:Print(L["KEYS_MOVED"], table.concat(moved, ", "))
-            else
-                MK:Print(NS.L["MARK_NO_OLD_KEYS"])
-            end
-            page:refresh()
-        end)
-        move:SetPoint("BOTTOMLEFT", 14, 12)
-        Kit.Tooltip(move, NS.L["MARK_BTN_MOVE_KEYS"], NS.L["MARK_BTN_MOVE_KEYS_TIP"])
     end,
     refresh = function(page)
         local keys = MK.Keys.Current()
         for button, fs in pairs(page.keys) do
             fs:SetText(keys[button] or L["KEY_UNBOUND"])
         end
-        local old = MK.Keys.OldMacros()
-        page.macros:SetText(#old > 0 and string.format(NS.L["MARK_OLD_MACROS"], table.concat(old, ", "))
-            or NS.L["MARK_NO_OLD_MACROS"])
     end,
 })
 
@@ -728,50 +649,6 @@ MK:On("MOBDB_CHANGED", function() RefreshIfShown(mobsPage) end)
 
 local function OnOff(v) return v and NS.L["STATUS_ON"] or NS.L["STATUS_OFF"] end
 
--- The mob to learn: mouseover first (out of combat, deliberate), then the target.
-local LEARN_UNITS = { "mouseover", "target" }
-
-local function Learn(arg1, arg2)
-    local entry
-    local icon = tonumber(arg2)
-    local class = not icon and arg2 and MK.Team.CC_SPELL[string.upper(arg2)] and string.upper(arg2) or nil
-    if arg1 == "ignore" then
-        entry = { type = "IGNORE" }
-    elseif arg1 == "cc" then
-        entry = { type = "CC", prio = 9, icon = icon, class = class }
-    elseif tonumber(arg1) and tonumber(arg1) >= 1 and tonumber(arg1) <= 9 then
-        entry = { type = "TANK", prio = tonumber(arg1), icon = icon }
-    else
-        MK:Print(L["LEARN_USAGE"])
-        return
-    end
-    if entry.icon and (entry.icon < 1 or entry.icon > 8) then entry.icon = nil end
-    if MK.Plates.zone == "" then MK:Print(L["ZONE_UNKNOWN"]) return end
-    for _, unit in ipairs(LEARN_UNITS) do
-        local saved, label, nameless = MK.MobDB:Learn(unit, entry)
-        if nameless then MK:Print(L["LEARN_NO_NAME"]) return end   -- never save the target instead of the hovered mob
-        if saved then
-            local what = saved.type == "IGNORE" and "ignore"
-                or string.format("%s prio %d%s%s", saved.type, saved.prio,
-                    saved.icon and (" " .. Utils.IconText(saved.icon)) or "", saved.class and (" " .. saved.class) or "")
-            MK:Print(L["LEARN_SAVED"], label, what)
-            return
-        end
-    end
-    MK:Print(L["LEARN_NO_UNIT"])
-end
-
-local function Forget()
-    for _, unit in ipairs(LEARN_UNITS) do
-        if UnitExists(unit) then
-            local label = MK.MobDB:ForgetUnit(unit)
-            if label then MK:Print(L["LEARN_FORGOT"], label) else MK:Print(L["LEARN_NOT_FOUND"], unit) end
-            return
-        end
-    end
-    MK:Print(L["LEARN_NO_UNIT"])
-end
-
 local function Status()
     MK:Print("%s: %s", NS.L["AREA_MARKING"], OnOff(MK.isEnabled))
     print(string.format(L["STATUS_OPTIONS"], OnOff(MK:Get("overlay")), OnOff(MK:Get("shiftSelect"))))
@@ -782,7 +659,7 @@ local function Status()
     local nNames, nTuned = 0, 0
     for _, entry in pairs(zoneMobs.names) do
         nNames = nNames + 1
-        if MK.MobDB.IsTuned(entry) then nTuned = nTuned + 1 end
+        if entry.choice then nTuned = nTuned + 1 end
     end
     print(string.format(L["STATUS_ZONE"], MK.Plates.zone, MK.Plates.inInstance and "instance" or "open world",
         nNames, nTuned))
@@ -793,7 +670,6 @@ end
 
 area.commandHelp = {
     "|cffffd160/bwk mark|r announce||plan||status  " .. NS.L["HELP_MARK_MAIN"],
-    "|cffffd160/bwk mark learn|r <1-9||ignore||cc> [icon||class], |cffffd160forget|r  " .. NS.L["HELP_MARK_LEARN"],
     "|cffffd160/bwk mark|r select clear, overlay  " .. NS.L["HELP_MARK_MISC"],
     "|cffffd160/bwk mark abilities|r [name]  " .. NS.L["HELP_MARK_ABILITIES"],
     "|cffffd160/bwk mark brief|r [preview||status||test]  " .. NS.L["HELP_MARK_BRIEF"],
@@ -825,10 +701,6 @@ function area.command(args)
         end
     elseif cmd == "select" and arg1 == "clear" then
         MK.Plates:ClearSelection()
-    elseif cmd == "learn" then
-        Learn(arg1, arg2)
-    elseif cmd == "forget" then
-        Forget()
     elseif cmd == "overlay" then
         MK:Set("overlay", not MK:Get("overlay"))
         MK.Overlay:Show(MK.Planner.plan)

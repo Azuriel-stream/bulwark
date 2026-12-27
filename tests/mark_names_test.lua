@@ -25,7 +25,7 @@ return function(_, t)
     env.Enum.DamageMeterType = env.Enum.DamageMeterType or { EnemyDamageTaken = 10 }
 
     local zone = MK:GetZoneMobs("Ragefire Chasm")
-    zone.names["Searing Blade Warlock"] = { type = "TANK", prio = 9 }
+    zone.names["Searing Blade Warlock"] = { choice = "LAST" }
 
     sim.units.nameplate1 = { name = "Searing Blade Cultist", friendly = false, level = 14, tier = "elite",
                              power = "MANA", model = 917116 }
@@ -49,14 +49,14 @@ return function(_, t)
     -- Learned by targeting: a new entry on auto.
     LearnTarget("nameplate1", "Searing Blade Cultist")
     local cultist = zone.names["Searing Blade Cultist"]
-    t.ok(cultist and cultist.type == "TANK" and cultist.prio == nil and cultist.levels[1] == 14, "entry added, on auto, with its level")
+    t.ok(cultist and cultist.choice == nil and cultist.levels[1] == 14, "entry added, on auto, with its level")
     t.contains(sim.output, "Recorded: Searing Blade Cultist", "said once in chat")
     local _, source = Planner.Knowledge(rec1, zone)
     t.eq(source, "name", "the planner uses it for that plate")
 
     -- An existing name entry is never overwritten.
     LearnTarget("nameplate2", "Searing Blade Warlock")
-    t.ok(zone.names["Searing Blade Warlock"].prio == 9 and zone.names["Searing Blade Warlock"].type == "TANK",
+    t.ok(zone.names["Searing Blade Warlock"].choice == "LAST",
         "existing name entry untouched")
 
     -- Recording off: nothing added.
@@ -89,10 +89,10 @@ return function(_, t)
     sim:Fire("PLAYER_REGEN_ENABLED")
     sim:Advance(3)
     for _, name in ipairs({ "Searing Blade Enforcer", "Taragaman the Hungerer", "Some Forever Mob" }) do
-        t.ok(zone.names[name] and zone.names[name].prio == nil, name .. " added from the meter, on auto")
+        t.ok(zone.names[name] and zone.names[name].choice == nil, name .. " added from the meter, on auto")
     end
-    t.eq(MobDB.AutoPrio("Ragefire Chasm", "Taragaman the Hungerer"), 1, "auto = boss priority for the boss")
-    t.eq(zone.names["Searing Blade Warlock"].prio, 9, "existing entry still untouched")
+    t.ok(MobDB.IsBoss("Ragefire Chasm", "Taragaman the Hungerer"), "the boss is known as one")
+    t.eq(zone.names["Searing Blade Warlock"].choice, "LAST", "existing entry still untouched")
     t.eq(zone.names["Tankard Stoneforge"], nil, "the player is skipped")
     t.eq(zone.names["Dragon Thunder"], nil, "a mind-controlled player (no creature ID) is skipped")
     t.eq(zone.names["Guid Player"], nil, "a Player- GUID is skipped")

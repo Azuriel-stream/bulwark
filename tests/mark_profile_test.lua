@@ -7,7 +7,7 @@ return function(_, t)
     -- A character that has its own setup keeps it.
     local own = t.fresh(function(s)
         H.install(s)
-        s.env.BulwarkDB = { marking = { mobs = { ["Test Zone"] = { names = { Mob = { type = "TANK" } } } } } }
+        s.env.BulwarkDB = { marking = { mobs = { ["Test Zone"] = { names = { Mob = {} } } } } }
         s.env.BulwarkCharDB = { marking = { setup = { rows = {
             { icon = 1, role = "TANK" }, { icon = 2, role = "TANK" }, { icon = 3, role = "TANK" },
             { icon = 4, role = "CC", player = "Mine Friend" }, { icon = 5, role = "TANK" }, { icon = 6, role = "TANK" },

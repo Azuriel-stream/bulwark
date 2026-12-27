@@ -1,21 +1,13 @@
 local ADDON_NAME, NS = ...
 local MK = NS.Marking
 
--- The learned-mob database: per zone, one entry per mob name (readable in the open world, learned in instances: Learn.lua).
--- entry = { type = "TANK"|"CC"|"IGNORE" (which kind of mark it prefers; IGNORE = no mark), prio = 1-9 or nil = auto (the
--- rules decide each time, so better rules reach old entries), icon = 1-8 or nil, class = CC class or nil, levels = { lo, hi } seen }
+-- The mob database: per dungeon, one entry per mob name, learned as you go (Learn.lua).
+-- entry = { choice = "FIRST" | "LAST" | "CC" | "IGNORE", or nil = auto (the rules decide each time, so better rules reach old
+-- entries), levels = { lo, hi } seen }. One choice per mob (user, 2026-12-27): it was a priority 1-9, a type, an icon and a class.
 local MobDB = MK:RegisterModule("MobDB")
 local L, Rules = MK.L, MK.Rules
 
-MobDB.TYPES = { "TANK", "CC", "IGNORE" }
-MobDB.CC_CLASSES = { "MAGE", "ROGUE", "WARLOCK", "HUNTER", "PRIEST", "DRUID" }
-
-local function NextIn(list, current)
-    for i, v in ipairs(list) do
-        if v == current then return list[i + 1] end
-    end
-    return list[1]
-end
+MobDB.CHOICES = { "FIRST", "LAST", "CC", "IGNORE" }
 
 function MobDB.ModelName(model)
     if not model then return nil end
@@ -94,46 +86,16 @@ function MobDB:Entries(zone)
     return rows
 end
 
--- The priority auto gives a mob that isn't simply in the middle, by its name (for the window): a boss's. Else nil.
-function MobDB.AutoPrio(zone, name)
+-- Is it a boss by its name? Auto kills those first (the window says so).
+function MobDB.IsBoss(zone, name)
     local id = ZoneInstance(zone, MK.db.mobs[zone])
     local facts = id and MK.Plates.FactsByName(id, name)
-    return facts and facts.boss and Rules.BOSS_PRIO or nil
-end
-
--- Did you change anything on this entry?
-function MobDB.IsTuned(entry)
-    return entry.type ~= "TANK" or entry.prio ~= nil or entry.icon ~= nil or entry.class ~= nil
+    return facts and facts.boss or false
 end
 
 local function Changed()
     MK:Fire("MOBDB_CHANGED")
     if MK.Plates then MK.Plates.Changed() end
-end
-
--- A mob's real name: readable (open world) or learned from the game (Learn.lua). Not one heard while drunk.
-local function RealName(rec)
-    return rec.name or (not rec.learnedUnsure and rec.learnedName) or nil
-end
-
--- Save an entry for a unit, by its real name. Without `entry`: adds it on auto, an existing one stays as it is.
--- Returns the stored entry and the name; nil if the unit isn't an attackable mob (or the zone isn't known yet);
--- nil, nil, true if its name isn't known yet.
-function MobDB:Learn(unit, entry)
-    if MK.Plates.zone == "" then return nil end
-    local ok, canAttack = pcall(UnitCanAttack, "player", unit)
-    if not UnitExists(unit) or not ok or MK.Utils.IsSecret(canAttack) or canAttack ~= true then return nil end
-    local rec = MK.Plates:RecordFor(unit) or MK.Plates:Read(unit, {})
-    local name = RealName(rec)
-    if not name then return nil, nil, true end
-    local zone = MK:GetZoneMobs(MK.Plates.zone)
-    MobDB.RememberInstance()
-    entry = entry or zone.names[name] or { type = "TANK" }
-    entry.levels = entry.levels or (zone.names[name] and zone.names[name].levels)
-    zone.names[name] = entry
-    MobDB.NoteLevel(entry, rec.level)
-    Changed()
-    return entry, name
 end
 
 -- =========================================================================
@@ -156,7 +118,7 @@ function MobDB:AdoptName(name, level)
         return nil
     end
     if not MK:Get("record") then return nil end
-    local entry = { type = "TANK" }
+    local entry = {}
     zone.names[name] = entry
     MobDB.NoteLevel(entry, level)
     MobDB.RememberInstance()
@@ -215,7 +177,7 @@ end
 
 -- One time (2026-12-27, user's decision): entries by body are gone (what's known about each mob replaced them), and every
 -- priority goes to auto: they were copies of the rules of the day they were saved, which then beat better rules
--- (Anvilrage Officer, a healer: 5 saved, 1 by the rules). Fixed icons go too; Ignore, CC and its class can only be yours and stay.
+-- (Anvilrage Officer, a healer: 5 saved, 1 by the rules). Fixed icons go too; Ignore and CC can only be yours and stay.
 -- Returns the number of body entries removed and of names put on auto.
 function MobDB.ResetToAuto(mobs)
     local bodies, names = 0, 0
@@ -223,8 +185,8 @@ function MobDB.ResetToAuto(mobs)
         for _ in pairs(data.sigs or {}) do bodies = bodies + 1 end
         data.sigs, data.names = nil, data.names or {}
         for name, entry in pairs(data.names) do
-            local kept = (entry.type == "IGNORE" or entry.type == "CC") and entry.type or "TANK"
-            data.names[name] = { type = kept, class = kept == "CC" and entry.class or nil, levels = entry.levels }
+            local kept = (entry.type == "IGNORE" or entry.type == "CC") and entry.type or nil
+            data.names[name] = { choice = kept, levels = entry.levels }
             names = names + 1
         end
         if not next(data.names) then mobs[zone] = nil end
@@ -241,51 +203,38 @@ local function ResetToAutoOnce()
     C_Timer.After(6, function() MK:Print(L["AUTO_RESET"], names, bodies) end)
 end
 
+-- Entries from before the one choice (2026-12-27): 1-4 was before the mobs on auto, 6-9 after them, 5 the same as auto.
+-- A fixed icon and a CC class have no equivalent.
+function MobDB.ToChoices(mobs)
+    for _, data in pairs(mobs) do
+        for name, entry in pairs(data.names or {}) do
+            if entry.type or entry.prio or entry.icon or entry.class then
+                local prio, choice = tonumber(entry.prio) or 5, entry.choice
+                if entry.type == "IGNORE" or entry.type == "CC" then
+                    choice = entry.type
+                elseif prio ~= 5 then
+                    choice = prio < 5 and "FIRST" or "LAST"
+                end
+                data.names[name] = { choice = choice, levels = entry.levels }
+            end
+        end
+    end
+end
+
 function MobDB:OnInitialize()
     MK.db.mobs[""] = nil     -- mobs saved while the zone name was empty (until 2026-12-26); never belonged anywhere
     DropSlurredOnce()
     ResetToAutoOnce()
+    MobDB.ToChoices(MK.db.mobs)
     MK:On("MOB_LEARNED", OnLearned)
 end
 
--- Forget the entry of a unit. Returns its name, or nil if there's none (or the name isn't known yet).
-function MobDB:ForgetUnit(unit)
-    if not UnitExists(unit) then return nil end
-    local name = RealName(MK.Plates:RecordFor(unit) or MK.Plates:Read(unit, {}))
-    local zone = MK:GetZoneMobs(MK.Plates.zone)
-    if not name or not zone.names[name] then return nil end
-    zone.names[name] = nil
-    Changed()
-    return name
-end
-
 -- =========================================================================
--- Editing one entry (mob database window)
+-- Editing one entry (Mobs page)
 -- =========================================================================
-function MobDB:CycleType(entry)
-    entry.type = NextIn(MobDB.TYPES, entry.type) or "TANK"
-    Changed()
-end
-
--- 1-9, or nil = auto.
-function MobDB:SetPrio(entry, prio)
-    entry.prio = prio
-    Changed()
-end
-
--- From the dropdowns: icon 1-8 or nil (auto); class from CC_CLASSES or nil (any).
-function MobDB:SetIcon(entry, icon)
-    entry.icon = icon
-    Changed()
-end
-
-function MobDB:SetClass(entry, class)
-    entry.class = class
-    Changed()
-end
-
-function MobDB:ClearIcon(entry)
-    entry.icon = nil
+-- One of MobDB.CHOICES, or nil = auto.
+function MobDB:SetChoice(entry, choice)
+    entry.choice = choice
     Changed()
 end
 

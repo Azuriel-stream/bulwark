@@ -42,11 +42,11 @@ return function(_, t)
     sim.shift = false
     sim:Advance(1)
 
-    -- Learn: hovering a trogg + /tmf learn 1 -> trogg (by name, open world) gets skull.
-    sim.units.mouseover = sim.units.nameplate1
-    sim:Slash("/bwk mark learn 1")
+    -- Your choice for a name reaches the marking buttons.
+    local mobs = env.Bulwark.Marking:GetZoneMobs("Test Zone")
+    mobs.names["Ragefire Trogg"] = {}
+    env.Bulwark.Marking.MobDB:SetChoice(mobs.names["Ragefire Trogg"], "FIRST")
     sim:Advance(1)
-    t.ok(env.BulwarkDB.marking.mobs["Test Zone"].names["Ragefire Trogg"], "learned by name in the open world")
     t.eq(env.BWK_Mark1:GetAttribute("marker"), 8, "skull first")
     local first = env.BWK_Mark1:GetAttribute("unit")
     t.ok(first == "nameplate1" or first == "nameplate3", "a trogg now gets skull")

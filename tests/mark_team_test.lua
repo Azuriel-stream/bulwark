@@ -53,17 +53,17 @@ return function(_, t)
     t.eq(#Team:BuildAnnouncement(), 1, "no CC line without CC rows")
     rows[4].role = "CC"
 
-    -- Planner: a mob taught as CC (no class, instance: no creature type) goes to Lumen's moon.
+    -- Planner: a mob set to CC (instance: no creature type) goes to Lumen's moon.
     H.pack(sim)
     sim.units.nameplate2.ctype = nil
     for i = 1, 3 do sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
     env.Bulwark.Marking.Plates.zone = "Test Zone"
     local zone = env.Bulwark.Marking:GetZoneMobs("Test Zone")
-    zone.names["Ragefire Shaman"] = { type = "CC", prio = 9 }
+    zone.names["Ragefire Shaman"] = { choice = "CC" }
     env.Bulwark.Marking.Plates.Changed()
     sim:Advance(1)
     local planned = {}
     for _, e in ipairs(env.Bulwark.Marking.Planner.plan.entries) do planned[e.rec.token] = e.icon end
-    t.eq(planned.nameplate2, 5, "taught CC mob gets the CC icon")
+    t.eq(planned.nameplate2, 5, "the CC mob gets the CC icon")
     t.eq(planned.nameplate1, 8, "kill ladder for the rest (lower-level trogg first)")
 end

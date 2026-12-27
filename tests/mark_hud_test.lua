@@ -21,9 +21,9 @@ return function(_, t)
     t.eq(rows[3].role, "CC", "CC stays")
     t.eq(table.concat(old.env.Bulwark.Marking.Team:GetLadder(), ","), "8,5,4,3,2,1", "off and CC rows leave the ladder")
     local rfc = old.env.BulwarkDB.marking.mobs["Ragefire Chasm"]
-    t.eq(rfc.names["Taragaman"].type, "TANK", "mob type Kill becomes Tank")
-    t.eq(rfc.names["Ragefire Shaman"].type, "CC", "CC mob stays CC")
-    t.eq(rfc.names["Earthborer"].type, "IGNORE", "Ignore stays")
+    t.eq(rfc.names["Taragaman"].choice, nil, "mob type Kill: auto")
+    t.eq(rfc.names["Ragefire Shaman"].choice, "CC", "CC mob stays CC")
+    t.eq(rfc.names["Earthborer"].choice, "IGNORE", "Ignore stays")
 
     -- Fresh install with a pack in view.
     local sim = t.fresh(function(s)

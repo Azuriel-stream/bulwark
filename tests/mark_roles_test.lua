@@ -105,15 +105,17 @@ return function(_, t)
     t.eq(order({ boss, medic, kick }), "Medic > Big Boss > Kickable", "a healer add before the boss, other casters after")
     local small = rec(6, "Medic", { tier = "normal" })
     t.eq(order({ boss, small, kick }), "Medic > Big Boss > Kickable", "also a non-elite one")
-    t.eq(order({ boss, medic }, { names = { Medic = { type = "TANK", prio = 3 } } }), "Big Boss > Medic", "a healer you put later stays later")
-    t.eq(order({ boss, small }, { names = { ["Big Boss"] = { type = "TANK", prio = 1 }, Medic = { type = "TANK", prio = 4 } } }), "Big Boss > Medic", "also a non-elite one")
-    t.eq(order({ kick, boss }, { names = { Kickable = { type = "TANK", prio = 1 } } }), "Big Boss > Kickable", "same priority: the boss before a caster, although that one is more dangerous")
+    t.eq(order({ boss, medic }, { names = { Medic = { choice = "LAST" } } }), "Big Boss > Medic", "a healer you put later stays later")
+    t.eq(order({ kick, boss, medic }, { names = { Kickable = { choice = "FIRST" } } }), "Kickable > Medic > Big Boss", "Kill first comes before a boss and its healer")
+    t.eq(order({ boss, small, kick }, { names = { ["Big Boss"] = { choice = "FIRST" } } }):match("^[^>]+"), "Big Boss ", "a boss on Kill first dies before its healer")
+    t.eq(order({ boss, small, kick }, { names = { ["Big Boss"] = { choice = "LAST" } } }):match("[^>]+$"), " Big Boss", "and last on Kill last")
+    t.eq(order({ boss, medic, brute, kick }, { names = { ["Big Boss"] = { choice = "LAST" } } }), "Brute > Medic > Kickable > Big Boss", "its healer isn't pulled forward then")
     t.eq(order({ rec(8, "Medic", { tier = "boss" }), rec(9, "Medic") }), "Medic > Medic", "a boss that heals is still a boss...")
     t.eq(Planner.Build({ rec(8, "Medic", { tier = "boss" }), rec(9, "Medic") }, nil, ctx()).killOrder[1], "nameplate9", "...its healer add dies first")
-    local two = { names = { Medic = { type = "TANK", prio = 2 }, Kickable = { type = "TANK", prio = 2 } } }
-    t.eq(order({ kick, medic }, two), "Medic > Kickable", "same priority: Bulwark decides")
-    two.names.Medic.prio = 5
-    t.eq(order({ kick, medic }, two), "Kickable > Medic", "your own priority wins")
+    local two = { names = { Medic = { choice = "FIRST" }, Kickable = { choice = "FIRST" } } }
+    t.eq(order({ kick, medic }, two), "Medic > Kickable", "both first: Bulwark decides")
+    two.names.Medic.choice = nil
+    t.eq(order({ kick, medic }, two), "Kickable > Medic", "your own choice wins")
 
     -- 5. The free CC mark.
     local slots = { { mark = 5, class = "MAGE", alive = true } }
@@ -127,7 +129,7 @@ return function(_, t)
     t.eq(sheep({ first, bolter, kick2 }), "Bolter", "the caster no kick stops, not the kill-last one")
     t.eq(sheep({ first, hum(2, "Webber"), kick2 }), "Webber", "also a melee mob with a kick-proof web")
     t.eq(sheep({ first, hum(2, "Whirler"), kick2 }), "Whirler", "otherwise the most dangerous (user, 2026-12-27)")
-    t.eq(sheep({ first, bolter, kick2 }, { names = { Kickable = { type = "CC", prio = 2 } } }), "Kickable", "one you taught as CC comes first")
+    t.eq(sheep({ first, bolter, kick2 }, { names = { Kickable = { choice = "CC" } } }), "Kickable", "one you set to CC comes first")
     t.eq(sheep({ first, hum(2, "Medic", { power = "MANA", level = 20 }), hum(3, "Kickable", { power = "MANA" }) }), "Kickable", "a second healer isn't worth more than the most dangerous")
     t.eq(sheep({ first, hum(2, "Medic", { power = "MANA" }), rec(3, "Kickable", { power = "MANA" }) }), "Medic", "but it's controlled when the tank marks don't reach it")
     t.eq(sheep({ first, hum(2, "Bolter", { power = "MANA", tier = "rare" }) }), nil, "rares are never CC'd")

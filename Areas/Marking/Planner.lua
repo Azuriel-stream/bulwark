@@ -2,9 +2,9 @@ local ADDON_NAME, NS = ...
 local MK = NS.Marking
 
 -- Pack planner: decides which icon each visible mob gets, out of combat. Port of legacy DecidePull
--- (Core/TankMark_Pull.lua v0.32): fixed icons, CC, then the kill ladder.
+-- (Core/TankMark_Pull.lua v0.32): CC, then the kill ladder.
 -- What's known about a mob: its real name (readable in the open world, learned from the game in instances) > the only name its
--- body can have here > what its pack says (Packs.lua) > power type. Your entry for that name comes first (MobDB.lua).
+-- body can have here > what its pack says (Packs.lua) > power type. Your choice for that name comes first (MobDB.lua).
 local Planner = MK:RegisterModule("Planner")
 local Rules, Utils = MK.Rules, MK.Utils
 
@@ -24,11 +24,11 @@ function Planner.Knowledge(rec, zoneMobs)
 end
 
 -- Which mobs a CC mark is kept for, before the tank marks are handed out (user, 2026-12-27: in the combat logs one mob
--- controlled to the end saves more damage than any kill order). Not for bosses, elite healers and your own 1s unless the tank
+-- controlled to the end saves more damage than any kill order). Not for bosses, elite healers and your Kill first mobs unless the tank
 -- marks run out before them, nor one that's dead in seconds (not elite).
 local function KeepForCC(c)
     if c.icon or c.none or not Rules.CCTierEligible(c.rec.tier) then return false end
-    if c.authoredCC then return true end
+    if c.choice == "CC" then return true end
     if not Rules.IsElite(c.rec.tier) then return false end
     return c.noTankMark or not c.urgent
 end
@@ -64,7 +64,7 @@ end
 -- other mobs of its level (Abilities.HealthOf). role: Abilities.Role.
 -- choices: { [rec] = icon, or false for no mark }: set by hand for this pack (PackList.lua), before everything else.
 -- unkickable: it has a cast no kick stops (Abilities.Unkickable): first choice for a free CC mark.
--- returns { entries = { {rec, icon, reason, role, prio, source} } in icon-assignment order,
+-- returns { entries = { {rec, icon, reason, role, choice, source} } in icon-assignment order,
 --           killOrder = { token, ... } (kill-marked mobs, kill-first), overflow = { rec, ... },
 --           pack = every planned mob in kill order { rec, icon or nil, role, ctype, immune, chosen, ... } }
 function Planner.Build(recs, zoneMobs, ctx)
@@ -80,23 +80,21 @@ function Planner.Build(recs, zoneMobs, ctx)
     local pack = {}
     for _, rec in ipairs(recs) do
         local k, source = Planner.Knowledge(rec, zoneMobs)
-        if not (k and k.type == "IGNORE") then
-            local role = (k and k.role) or (ctx.role and ctx.role(rec)) or Rules.RoleFromPower(rec.power)
+        if not (k and k.choice == "IGNORE") then
+            local role = (ctx.role and ctx.role(rec)) or Rules.RoleFromPower(rec.power)
             local guess = rec.guess
-            local yours = k and tonumber(k.prio) or nil
+            local choice = k and k.choice
             local danger, known = 0, false
             if ctx.danger then
                 danger, known = ctx.danger(rec)
                 if known == nil then known = danger > 0 end
             end
             table.insert(pack, {
-                rec = rec, role = role, source = source, yours = yours ~= nil,
-                prio = yours or (rec.tier == "boss" and Rules.BOSS_PRIO) or Rules.AUTO_PRIO,
+                rec = rec, role = role, source = source, choice = choice,
+                order = (choice == "FIRST" and Rules.FIRST_PRIO) or (choice == "LAST" and Rules.LAST_PRIO)
+                    or (rec.tier == "boss" and Rules.BOSS_PRIO) or Rules.AUTO_PRIO,
                 ctype = rec.ctype or (guess and guess.ctype) or nil,
                 immune = guess and guess.immune or rec.immune,
-                fixed = k and tonumber(k.icon),
-                authoredCC = (k and k.type == "CC") or false,
-                authoredClass = k and k.class,
                 danger = danger, known = known,
                 health = ctx.health and ctx.health(rec) or Rules.UsualHealth(rec.tier),
                 unkickable = ctx.unkickable and ctx.unkickable(rec, role) or false,
@@ -108,28 +106,25 @@ function Planner.Build(recs, zoneMobs, ctx)
     local function assign(c, icon, reason)
         c.icon, c.reason = icon, reason
         used[icon] = true
-        table.insert(entries, { rec = c.rec, icon = icon, reason = reason, role = c.role, prio = c.prio, yours = c.yours,
+        table.insert(entries, { rec = c.rec, icon = icon, reason = reason, role = c.role, choice = c.choice,
                                 source = c.source, danger = c.danger, health = c.health, known = c.known, unkickable = c.unkickable })
     end
 
-    -- Healer adds die before the boss (user, 2026-12-26): unless you gave them a number, they share the boss's.
-    local bossPrio
+    -- Healer adds die before the boss (user, 2026-12-26), unless you chose when one of the two dies.
+    local bossOnAuto = false
     for _, c in ipairs(pack) do
-        if c.rec.tier == "boss" then bossPrio = math.min(bossPrio or c.prio, c.prio) end
+        if c.order == Rules.BOSS_PRIO then bossOnAuto = true end
     end
     for _, c in ipairs(pack) do
-        c.urgent = c.yours and c.prio <= 1 or (not c.yours and Rules.NoFirstCC(c.role, c.rec.tier))     -- CC below
-        c.order, c.lead = c.prio, 2
-        if c.rec.tier == "boss" then
-            c.lead = 1
-        elseif bossPrio and c.role == "HEALER" then
-            if not c.yours then c.order = math.min(c.prio, bossPrio) end
-            c.lead = 0
+        c.urgent = c.choice == "FIRST" or (not c.choice and Rules.NoFirstCC(c.role, c.rec.tier))     -- CC below
+        c.lead = c.rec.tier == "boss" and 1 or 2
+        if bossOnAuto and c.role == "HEALER" and c.order == Rules.AUTO_PRIO then
+            c.order, c.lead = Rules.BOSS_PRIO, 0
         end
     end
     Planner.Rate(pack)
 
-    -- Kill-first order: priority (yours, else auto; a boss first, its healer adds before it), then the mobs that die in seconds
+    -- Kill-first order: your Kill first, a boss (its healer adds before it), the mobs on auto, your Kill last; in each, then the mobs that die in seconds
     -- last (they'd waste a mark), then who hurts the group most for the health it takes to kill it. Mobs the data can't
     -- compare rate like the pack's average, so among them the role decides: healer, caster, melee. Then the order the plates
     -- appeared (deterministic). Neither the level nor the order you selected them in counts (user, 2026-12-27).
@@ -159,19 +154,12 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
     end
 
-    -- Fixed icons the player taught ("this mob is always moon").
-    for _, c in ipairs(pack) do
-        if not c.icon and not c.none and c.fixed and c.fixed >= 1 and c.fixed <= 8 and not used[c.fixed] then
-            assign(c, c.fixed, c.authoredCC and "cc" or "fixed")
-        end
-    end
-
-    -- CC marks: mobs you taught as CC, then those with a cast no kick stops (user, 2026-12-26), then the most dangerous; if
-    -- nothing says how dangerous they are, a caster, then the last one in the kill order. One you put at 1 that gets no tank
-    -- mark comes before the merely dangerous (a healer doesn't: controlling the most dangerous saves more, recorded pulls).
+    -- CC marks: mobs you set to CC, then those with a cast no kick stops (user, 2026-12-26), then the most dangerous; if
+    -- nothing says how dangerous they are, a caster, then the last one in the kill order. One you set to Kill first that gets
+    -- no tank mark comes before the merely dangerous (a healer doesn't: controlling the most dangerous saves more, recorded pulls).
     local function AssignCC(cands, limit)
         for i, c in ipairs(cands) do
-            c.ccRank = (c.authoredCC and 4 or 0) + (c.unkickable and 2 or 0) + (c.yours and c.urgent and 1 or 0)
+            c.ccRank = (c.choice == "CC" and 4 or 0) + (c.unkickable and 2 or 0) + (c.choice == "FIRST" and 1 or 0)
             c.ccPos = i
         end
         table.sort(cands, function(a, b)
@@ -182,8 +170,8 @@ function Planner.Build(recs, zoneMobs, ctx)
             return a.ccPos > b.ccPos
         end)
         for _, c in ipairs(cands) do
-            local mark = (c.authoredCC or not limit or limit > 0)
-                and Rules.SelectCCSlot(c.authoredClass, c.ctype, slots, c.authoredCC, c.immune)
+            local mark = (c.choice == "CC" or not limit or limit > 0)
+                and Rules.SelectCCSlot(c.ctype, slots, c.choice == "CC", c.immune)
             if mark and not used[mark] then
                 for _, s in ipairs(slots) do
                     if s.mark == mark then s.used = true end
@@ -202,7 +190,7 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
         for _, c in ipairs(pack) do
             if c.reason ~= "cc" and not c.none then free = free + 1 end
-            if not c.icon and not c.none and not c.authoredCC then
+            if not c.icon and not c.none and c.choice ~= "CC" then
                 c.noTankMark = tankMarks <= 0
                 tankMarks = tankMarks - 1
             end
@@ -213,7 +201,7 @@ function Planner.Build(recs, zoneMobs, ctx)
         AssignCC(keep, free - 1)
     end
 
-    -- 2. Kill pass down the ladder. Authored CC mobs without a mark wait for the fallback below when there are CC slots.
+    -- 2. Kill pass down the ladder. Mobs you set to CC without a mark wait for the fallback below when there are CC slots.
     local li = 1
     local function NextLadderIcon()
         while li <= #ctx.ladder do
@@ -223,7 +211,7 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
     end
     for _, c in ipairs(pack) do
-        if not c.icon and not c.none and not (c.authoredCC and hasCC) then
+        if not c.icon and not c.none and not (c.choice == "CC" and hasCC) then
             local icon = NextLadderIcon()
             if not icon then break end
             assign(c, icon, "kill")
@@ -234,7 +222,7 @@ function Planner.Build(recs, zoneMobs, ctx)
     local left = {}
     for _, c in ipairs(pack) do
         if not c.icon and not c.none and Rules.CCTierEligible(c.rec.tier)
-            and (c.authoredCC or c.unkickable or Rules.MeetsAutoCCFloor(c.role, c.rec.tier)) then
+            and (c.choice == "CC" or c.unkickable or Rules.MeetsAutoCCFloor(c.role, c.rec.tier)) then
             table.insert(left, c)
         end
     end
@@ -242,16 +230,17 @@ function Planner.Build(recs, zoneMobs, ctx)
 
     -- 4. A CC mob that no CC mark fits (slot taken, CC illegal on its type, immune) still dies: next tank mark.
     for _, c in ipairs(pack) do
-        if not c.icon and not c.none and c.authoredCC then
+        if not c.icon and not c.none and c.choice == "CC" then
             local icon = NextLadderIcon()
             if not icon then break end
             assign(c, icon, "cc-fallback")
         end
     end
     for _, c in ipairs(pack) do
-        if c.reason == "kill" or c.reason == "fixed" or c.reason == "cc-fallback" or c.reason == "chosen" then
-            table.insert(killOrder, c.rec.token)
-        end
+        if c.reason == "kill" or c.reason == "chosen" then table.insert(killOrder, c.rec.token) end
+    end
+    for _, c in ipairs(pack) do
+        if c.reason == "cc-fallback" then table.insert(killOrder, c.rec.token) end     -- they got the last tank marks
     end
 
     -- 5. Never drop silently.
@@ -429,7 +418,7 @@ function Planner:Report()
     table.sort(sorted, function(a, b) return a.icon > b.icon end)
     for _, e in ipairs(sorted) do
         local detail = string.format("%s (%s, %s, %s, %s)", Planner.Describe(e), e.reason,
-            e.yours and "prio " .. e.prio or "auto", e.source, Planner.TypeText(e.rec))
+            e.choice and string.format(L["PLAN_YOURS"], L["CHOICE_" .. e.choice]) or "auto", e.source, Planner.TypeText(e.rec))
         detail = detail .. (rawget(L, "PLAN_WHY_" .. tostring(e.role)) or "")
         if e.unkickable then detail = detail .. L["PLAN_WHY_UNKICKABLE"] end
         local guess = not MK.Learn.NameOf(e.rec) and e.rec.guess

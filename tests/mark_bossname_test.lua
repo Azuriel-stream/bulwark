@@ -22,7 +22,7 @@ end
 -- The priority the plan gives the mob on a plate.
 local function Prio(MK, token)
     MK.Planner:Rebuild()
-    for _, c in ipairs(MK.Planner.plan.pack) do if c.rec.token == token then return c.prio end end
+    for _, c in ipairs(MK.Planner.plan.pack) do if c.rec.token == token then return c.order end end
 end
 
 return function(_, t)
@@ -44,8 +44,8 @@ return function(_, t)
     Learned(sim, "nameplate1", "Odo the Blindwatcher")
     t.ok(boss.tier == "boss" and boss.tierSource == "name", "its name says boss")
     local e = zone.names["Odo the Blindwatcher"]
-    t.ok(e and e.prio == nil and e.type == "TANK", "listed, on auto")
-    t.eq(MK.MobDB.AutoPrio("Shadowfang Keep", "Odo the Blindwatcher"), 1, "which is boss priority")
+    t.ok(e and e.choice == nil, "listed, on auto")
+    t.eq(MK.MobDB.IsBoss("Shadowfang Keep", "Odo the Blindwatcher"), true, "which is boss priority")
     t.ok(Planner.TypeText(boss):find("boss %(name%)"), "the plan report says where it comes from")
     t.eq(Planner.plan.killOrder[1], "nameplate1", "the boss is killed first")
     Plates:Read("nameplate1", boss)
@@ -81,10 +81,10 @@ return function(_, t)
     sim:Advance(1)
     Learned(sim, "nameplate1", "Slavecrusher Grox")
     t.eq(MK.Plates.records.nameplate1.tier, "boss", "Forever boss by name")
-    local auto = MK.MobDB.AutoPrio
+    local isBoss = MK.MobDB.IsBoss
     t.eq(Prio(MK, "nameplate1"), 1, "marked with boss priority")
-    t.eq(auto("Krol'dok Stronghold", "Nar'gurk"), 1, "the Mobs page shows it too")
-    t.eq(auto("Krol'dok Stronghold", "Somebody New"), nil, "a mob the data doesn't know: just auto")
+    t.ok(isBoss("Krol'dok Stronghold", "Nar'gurk"), "the Mobs page shows it too")
+    t.ok(not isBoss("Krol'dok Stronghold", "Somebody New"), "a mob the data doesn't know: just auto")
 
     -- Scholomance, as if Vectus alone had this body at level 60. A name it doesn't know isn't him; his own name is.
     local SCHOLO = 289
@@ -116,11 +116,11 @@ return function(_, t)
     -- Blackmaw Hold's zone is "The Cave": its map is remembered, so outside too its mobs are looked up in the right dungeon.
     sim = t.fresh(function(s) Dungeon(s, "The Cave", 2974) end)
     MK = sim.env.Bulwark.Marking
-    MK:GetZoneMobs("The Cave").names["Blackmaw Druid"] = { type = "TANK", prio = 2 }
+    MK:GetZoneMobs("The Cave").names["Blackmaw Druid"] = { choice = "FIRST" }
     MK.MobDB.RememberInstance()
     t.eq(MK.db.mobs["The Cave"].instanceID, 2974, "Forever dungeon remembered")
     MK.Plates.instanceID = nil
-    t.eq(MK.MobDB.AutoPrio("The Cave", "Varrox Bleakhoof"), 1, "and its boss known from anywhere")
+    t.eq(MK.MobDB.IsBoss("The Cave", "Varrox Bleakhoof"), true, "and its boss known from anywhere")
     MK.Plates.instanceID = 99999
     MK:GetZoneMobs("The Cave").instanceID = nil
     MK.MobDB.RememberInstance()

@@ -24,9 +24,6 @@ return function(_, t)
     t.eq(Team.Migrate(rows), nil)
     t.eq(rows[8].role, "FOLLOW", "migration keeps Follow rows")
 
-    -- A mob taught to always wear star must not take it from the tank.
-    MK.Plates.zone = "Test Zone"
-    MK:GetZoneMobs("Test Zone").names["Ragefire Trogg"] = { type = "TANK", prio = 5, icon = 1 }
     MK.Plates.Changed()
     sim:Advance(1)
 

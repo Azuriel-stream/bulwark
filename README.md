@@ -12,8 +12,8 @@ Bulwark replaces three standalone addons, one tab each (Utilities is new):
 | Marking | TankMarkForever |
 
 Coming from one of them? Disable it in the AddOns list. While it's still loaded, Bulwark keeps that tab's area
-switched off, so nothing runs twice. Settings start fresh in Bulwark. Keys you bound to TankMarkForever's marking
-buttons move over by themselves; macros that `/click TMF_...` need `TMF_` changed to `BWK_` (Marking > Keys lists them).
+switched off, so nothing runs twice. Settings start fresh in Bulwark; set the
+marking keys again under Keybindings > AddOns > Bulwark.
 
 ## Opening Bulwark
 
@@ -41,7 +41,6 @@ buttons move over by themselves; macros that `/click TMF_...` need `TMF_` change
 | `/bwk audit mana [self\|healer\|status]` | announce a mana break (the healer if Bulwark knows one, else you), or say why nothing is shown |
 | `/bwk audit carrot` | say why the Carrot on a Stick tile is or isn't shown |
 | `/bwk mark announce\|plan\|status` | post the kill order, print the pack plan, show status |
-| `/bwk mark learn <1-9\|ignore\|cc> [icon\|class]`, `/bwk mark forget` | teach or forget the hovered/targeted mob |
 | `/bwk mark select clear`, `/bwk mark overlay` | clear the Shift-hover selection, toggle planned icons |
 | `/bwk mark abilities [name]` | what a dungeon mob casts and when (your target, or by name) |
 | `/bwk mark brief [preview\|status\|test]` | post the interrupt briefing for the pack in view; `preview` prints it only, `status` says why the tile is hidden, `test` shows the tile solo |
@@ -131,11 +130,11 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Bosses** come first, mobs that heal them before that.
 - **Mobs without data** (open world, some Forever dungeons, or a mob Bulwark can't tell yet): they rate like the average of the
   pack, and among them healers come first, then casters (mana), then melee.
-- **Your own numbers** on the Mobs page beat all of this: 1 to 4 die before the mobs on auto, 6 to 9 after them.
+- **Your own choice** on the Mobs page beats all of this (see Mobs page below).
   `/bwk mark plan` shows each mob's danger and health (x3 = an ordinary elite) and why it's marked early.
 - **Crowd control first:** a CC mark with a player in the group is used in every pack of two or more, before the tank marks
   are handed out: on a mob you set to CC, else one with a cast no kick stops, else the most dangerous one that player can
-  control. Elite healers and mobs you put at priority 1 get a tank mark instead, unless the tank marks run out. Never on
+  control. Elite healers and mobs you set to Kill first get a tank mark instead, unless the tank marks run out. Never on
   bosses, rares or (unless you set them to CC) non-elite mobs while tank marks are free. Don't want it for a pack? Switch
   the CC mark off in the HUD.
 - **How Bulwark knows which mob is which:** inside dungeons the game hides mob names from addons, so Bulwark works in two steps.
@@ -161,15 +160,18 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   those mobs too, `/bwk mark plan` shows who wears an icon, and an icon on a mob Bulwark saw die is reused even when its
   corpse is out of range.
 - **Mobs page:** the mobs known in each zone, by name, page by page. In dungeons the list fills itself as you target mobs, and
-  after each fight from the game's damage meter. Every mob starts on **auto**: Bulwark decides its priority from what it knows about the mob,
-  and the number in brackets shows what that gives. Change an entry only when you want something else (priority, type, fixed icon, CC class);
-  yours always wins, and right-click puts priority or icon back on auto.
+  after each fight from the game's damage meter. Each mob has one choice:
+  - **Auto** (every mob starts here): Bulwark decides from what it knows about the mob; "Auto (boss)" means it's killed first.
+  - **Kill first:** before everything else, bosses too.
+  - **Kill last:** after everything else.
+  - **CC:** gets a CC mark if one fits, else a tank mark.
+  - **Ignore:** no mark.
 - **Briefing page:** per dungeon, every mob's casts with Bulwark's default priority; set your own (must, should,
   info, ignore) and a note for the group. Saved by mob name, for every dungeon. A green check marks casts seen in
   play; grey text in a note box is a curated hint. See Briefing below.
 - **Options:** planned icons above nameplates, Shift-hover to select a pack, only nearby mobs in view, record new
   mob types in dungeons, learn mob names and marks in dungeons.
-- **Keys:** the current bindings, and macros that still use TankMarkForever's button names.
+- **Keys:** the current bindings.
 - **HUD:** a small always-on list of the marks; click a mark to switch it off for the next pulls, right-click to
   open the Team page, click the title to collapse it.
 - **Pack list (experimental, off by default: Options):** out of combat, the mobs of the pack in view under the HUD, each
@@ -223,9 +225,6 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
   which ones you interrupted; new ones join that mob's casts (Forever-only dungeons fill up this way).
 - The tile hides in combat and boss encounters (the game blocks addon chat there anyway), and after posting until
   the pack changes. Move it in Edit Mode; switch it off on the Briefing page.
-
-Moving over from TankMarkForever: keys bound to its buttons move to Bulwark's buttons automatically. Macros that
-`/click TMF_...` buttons need `TMF_` changed to `BWK_` by hand (Bulwark lists them).
 
 ## Utilities
 

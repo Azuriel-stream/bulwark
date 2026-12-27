@@ -86,8 +86,8 @@ return function(_, t)
     t.eq(plan({ weak, strong, melee }), "nameplate1 nameplate2 nameplate3", "whatever their level")
     danger = { nameplate1 = 1000, nameplate2 = 4000, nameplate3 = 9000 }
     t.eq(plan({ weak, strong, melee }), "nameplate3 nameplate2 nameplate1", "the most dangerous first, also a melee mob")
-    t.eq(plan({ weak, strong }, { names = { Weak = { type = "TANK", prio = 1 }, Strong = { type = "TANK", prio = 2 } } }),
-        "nameplate1 nameplate2", "your priority wins")
+    t.eq(plan({ weak, strong }, { names = { Weak = { choice = "FIRST" } } }),
+        "nameplate1 nameplate2", "your choice wins")
     weak.pick, strong.pick = 1, 2
     t.eq(plan({ weak, strong }), "nameplate2 nameplate1", "the hover order doesn't count")
     t.eq(#sim.errors, 0, "no Lua errors")
