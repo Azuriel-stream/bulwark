@@ -166,4 +166,65 @@ return function(_, t)
     MK.Packs.Update()
     t.eq(recs.nameplate1.guess, nil, "outside, guesses are gone")
     t.eq(#sim.errors, 0, "no Lua errors in the dungeon")
+
+    -- 6. Ruins of Lordaeron (Forever only): bodies from the client's creature cache, packs from a recorded run.
+    local ROL = 2999
+    for map, models in pairs(MK.InstanceMobs) do
+        for _, rows in pairs(models) do
+            for _, v in ipairs(rows) do t.ok(Rules.ParseVariant(v), ("readable row in %d: %s"):format(map, v)) end
+        end
+    end
+    local zone = ROL
+    local function rol(i, name, level, power, tier, body)
+        for model, rows in pairs(MK.InstanceMobs[zone]) do
+            for _, v in ipairs(rows) do
+                if Rules.ParseVariant(v).name == name and (not body or body == model) then
+                    return mob(i, model, { level = level, power = power, tier = tier })
+                end
+            end
+        end
+        error(name .. " isn't in the data of " .. zone)
+    end
+    local function look(rec, ...) local view = { rec, ... }; return MK.Packs.Guess(view, view, zone)[rec] or {} end
+    t.eq(look(rol(1, "Fallen Berserker", 18, "RAGE")).name, "Fallen Berserker", "a body with one elite melee mob at that level")
+    t.eq(look(rol(1, "Skeleton", 15, "RAGE", "normal")).name, "Skeleton", "the same body, not elite")
+    g = look(rol(1, "Skeletal Mage", 16, "MANA"), rol(2, "Skeletal Soldier", 15, "RAGE"))
+    t.eq(g.name, nil, "Mage or Necromancer: not sure")
+    t.ok(g.role == "CASTER" and g.ctype == "Undead", "but an undead caster either way")
+    g = look(rol(1, "Flesh Golem", 17, "RAGE"))
+    t.ok(g.name == nil and g.role == nil, "at 17 it can be The Baron: no name, no role")
+    t.eq(Rules.IdentifyFromData(MK.InstanceMobs[ROL][rol(1, "Flesh Golem", 17, "RAGE").model], "RAGE", 17).boss, false, "nor called a boss")
+    t.eq(look(rol(1, "Flesh Golem", 16, "RAGE")).name, "Flesh Golem", "at 16 it's the Golem")
+    t.eq(Rules.IdentifyFromData(MK.InstanceMobs[ROL][rol(1, "Rath'mael", 20, "MANA").model], "MANA", 20).boss, true, "Rath'mael is a boss before you target him")
+
+    -- 7. Blackmaw Hold: some mobs aren't in the cache, their bodies come from what Bulwark recorded there.
+    zone = 2974
+    t.eq(look(rol(1, "Blackmaw Devotee", 56, "MANA", "normal")).name, "Blackmaw Devotee", "the furbolg caster that isn't elite")
+    g = look(rol(1, "Blackmaw Shaman", 57, "MANA"))
+    t.ok(g.name ~= "Blackmaw Devotee", "an elite one isn't a Devotee")
+    t.eq(look(rol(1, "Swarming Imp", 55, "MANA", "normal")).name, "Swarming Imp", "the imp that isn't elite")
+    t.eq(look(rol(1, "Legashi Slayer", 56, "RAGE")).name, "Legashi Slayer", "the satyr without mana")
+    g = look(rol(1, "Blackmaw Thrall", 56, "RAGE"), rol(2, "Blackmaw Headhunter", 56, "RAGE"))
+    t.ok(g.name == nil and g.ctype == "Humanoid", "elite furbolgs look alike: only the type")
+    t.eq(Rules.IdentifyFromData(MK.InstanceMobs[zone][124118], "MANA", 59).boss, true, "Elder Shaman Bloodmane by his level")
+
+    -- 8. Stratholme: mobs without a spawn in the 1.12 DB. Without them these were "surely" a mob with the same body.
+    zone = 329
+    t.eq(look(rol(1, "Mindless Undead", 57, "RAGE", "normal", 126570)).name, "Mindless Undead", "not a Ravaged Cadaver")
+    t.ok(look(rol(1, "Ravaged Cadaver", 57, "RAGE", "elite", 126570)).name ~= "Mindless Undead", "an elite one isn't surely a Mindless Undead")
+    t.eq(#Rules.IdentifyFromData(MK.InstanceMobs[zone][123961], "RAGE", 61).names, 2, "Ramstein or a Venom Belcher")
+
+    -- 9. The other classic dungeons: mobs without a spawn have a body, a mob that casts nothing too, and count as fairly common.
+    for map, list in pairs({ [230] = { "Dark Keeper Ofgut", "Watchman Doomgrip", "Gorosh the Dervish", "Anvilrage Patrol" },
+        [229] = { "Warchief Rend Blackhand", "Chromatic Whelp" }, [289] = { "Darkmaster Gandling" }, [209] = { "Sandfury Zealot" },
+        [109] = { "Atal'alarion" }, [329] = { "Bile Slime", "Mindless Skeleton" } }) do
+        zone = map
+        for _, name in ipairs(list) do t.ok(rol(1, name, 50, "RAGE"), name) end
+    end
+    MK.InstanceMobs[TEST] = { [7] = { "H;R;50;54;;;Footman", "H;R;50;50;;;Summoned" } }
+    MK.InstancePacks[TEST] = { { "Footman", 40, 1, "" } }
+    zone = TEST
+    t.eq(look(mob(1, 7, { level = 50, power = "RAGE" })).name, nil, "a mob without a spawn on the same body: not sure")
+    zone = 329
+    t.eq(#Rules.AtLevel(MK.InstanceMobs[329][125948], "RAGE", 58), 1, "Skeletal Servant at the level it's met, not its old 32")
 end

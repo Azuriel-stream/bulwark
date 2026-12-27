@@ -147,7 +147,9 @@ end
 
 local function ApplyModel(token, rec, fileID)
     if Plates.records[token] ~= rec then return end            -- plate gone or reused meanwhile
-    if Utils.IsSecret(fileID) or type(fileID) ~= "number" or fileID <= 0 or rec.model == fileID then return end
+    if Utils.IsSecret(fileID) or type(fileID) ~= "number" or fileID <= 0 then return end
+    fileID = Rules.Body(fileID)
+    if rec.model == fileID then return end
     rec.model = fileID
     Plates.Identify(rec)
     Changed()

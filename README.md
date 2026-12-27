@@ -135,7 +135,7 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   tank marks run out. Never on bosses, rares or (unless you set them to CC) non-elite mobs while tank marks are free. Don't
   want it for a pack? Switch the CC mark off in the HUD.
 - **Recognised by the pack:** before you target a mob, Bulwark works out what it probably is from its body, level, elite or
-  not, and the mobs around it (1.12 spawn data, classic dungeons and raids). It only acts when it's at least 90 % sure; a
+  not, and the mobs around it (classic dungeons and raids, Ruins of Lordaeron, Blackmaw Hold). It only acts when it's at least 90 % sure; a
   name learned by targeting always wins. `/bwk mark plan` says "recognised by its pack" or "role by its pack".
 - **Mob names in dungeons:** the game hides mob names and marks from addons inside dungeons. When you target a mob,
   Bulwark sends you a hidden whisper with `%t`; the game fills in the mob's name and mark, so Bulwark learns them.
@@ -256,6 +256,9 @@ Settings are saved account-wide (`BulwarkDB`); the last tab and page, Marking's 
 purposes, enchant list and tracker position are saved per character (`BulwarkCharDB`).
 
 ## Credits
+
+Mob bodies and packs (`Areas/Marking/Data/InstanceMobs.lua`, `InstancePacks.lua`): the cMaNGOS classic-db world database;
+for Ruins of Lordaeron and Blackmaw Hold the game client's own creature cache and recorded combat logs.
 
 Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
 

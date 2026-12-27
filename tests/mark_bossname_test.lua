@@ -91,11 +91,13 @@ return function(_, t)
     _, prio = MK.Learn.FromMeterRow(KROLDOK, "Twilight Grunt", "elite")
     t.eq(prio, 3, "one with a Bladestorm comes before other melee")
 
-    -- Scholomance: at level 60 the data says this body is Vectus. A name it doesn't know isn't him; his own name is.
+    -- Scholomance, as if Vectus alone had this body at level 60. A name it doesn't know isn't him; his own name is.
     local SCHOLO, LICH = 289, "boss|MANA|125947"
     sim = t.fresh(function(s) Dungeon(s, "Scholomance", SCHOLO) end)
     MK = sim.env.Bulwark.Marking
     zone = MK:GetZoneMobs("Scholomance")
+    t.ok(not MK.Rules.IdentifyFromData(MK.InstanceMobs[SCHOLO][125947], "MANA", 60).boss, "in the real data Bone Mage has it too: no boss by body")
+    MK.InstanceMobs[SCHOLO][125947] = { "U;M;60;60;;B;Vectus" }
     for i = 1, 3 do
         sim.units["nameplate" .. i] = { name = "x", friendly = false, level = 60, tier = "elite", power = "MANA", model = 125947 }
     end

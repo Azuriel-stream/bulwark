@@ -15,7 +15,7 @@ Packs.SURE = 0.9            -- act on a name, role or type from this probability
 local NEAR_SHARE = 0.7      -- how much of the plates in view belongs to the same surroundings; the rest is chance
 local WEIGHT = 0.5          -- mobs near each other aren't independent evidence
 local WRONG_RANK = 0.1      -- elite/normal differs from the old data for about 7 % of the bodies met on Forever
-local UNLISTED = 0.5        -- spawns assumed for a mob without a spawn point in the data (summoned, event)
+local UNLISTED = 5          -- spawns assumed for a mob without a spawn point in the data (summoned, event); fewer = sure of wrong names
 
 -- Parsed data of an instance: { byName = { [name] = { n, elite, near = { [name] = n }, total } }, sum } or false.
 local zones = {}

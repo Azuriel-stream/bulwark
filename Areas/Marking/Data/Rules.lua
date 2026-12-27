@@ -203,6 +203,23 @@ function Rules.IdentifyFromData(variants, powerToken, level)
     return { ctype = t and TYPE_NAMES[t], immune = immune, names = UniqueNames(rows), boss = boss }
 end
 
+-- Options > Character Models: with Standard Definition the game reports the classic file of a playable-race body, NPCs
+-- too (tauren 122055 for 968705, in-game 2026-12-27); creature bodies keep theirs. The data and saved entries use the HD
+-- file, so both modes share them. Pairs from the community listfile: character/<race>/<sex>/*.m2 and *_hd.m2.
+local HD_BODY = {
+    [116921] = 1100258, [117170] = 1100087,   -- blood elf (female, male; so are the next ones)
+    [117437] = 1022598, [117721] = 1005887,   -- draenei
+    [118135] = 950080,  [118355] = 878772,    -- dwarf
+    [119063] = 940356,  [119159] = 900914,    -- gnome
+    [119563] = 1000764, [119940] = 1011653,   -- human
+    [120590] = 921844,  [120791] = 974343,    -- night elf
+    [121087] = 949470,  [121287] = 917116,    -- orc
+    [121608] = 997378,  [121768] = 959310,    -- undead
+    [121961] = 986648,  [122055] = 968705,    -- tauren
+    [122414] = 1018060, [122560] = 1022938,   -- troll
+}
+function Rules.Body(fileID) return HD_BODY[fileID] or fileID end
+
 -- Signature: the readable fingerprint used to learn mobs where names are secret.
 -- With the creature's model file ID (readable inside instances, kb/addons/TankMark.md run 6): "tier|power|model",
 -- level-free, so one entry covers a mob type at every level (user decision). Without a model (the fallback if Blizzard

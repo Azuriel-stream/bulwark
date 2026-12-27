@@ -191,26 +191,28 @@ end
 
 -- One-time conversion of "level|tier|power|model" keys (identity step 1) to the level-free "tier|power|model".
 -- Entries that only differed by level merge: the first one (by key) is kept. Returns the merged labels.
+-- Also bodies saved with classic character models: they move to the HD body (Rules.Body); an entry already there is kept.
 function MobDB:MigrateModelSigs()
     local merged = {}
     for _, data in pairs(MK.db.mobs) do
         local old = {}
         for sig in pairs(data.sigs) do
             local level, tier, power, model = MobDB.ParseSig(sig)
-            if level and model then table.insert(old, sig) end
+            if model and (level or Rules.Body(model) ~= model) then table.insert(old, sig) end
         end
         table.sort(old)
         for _, sig in ipairs(old) do
             local level, tier, power, model = MobDB.ParseSig(sig)
             local entry = data.sigs[sig]
             data.sigs[sig] = nil
-            local key = Rules.Signature(level, tier, power, model)
+            local key = Rules.Signature(level, tier, power, Rules.Body(model))
             if data.sigs[key] then
                 table.insert(merged, MobDB.DescribeSig(key))
             else
                 data.sigs[key] = entry
             end
             MobDB.NoteLevel(data.sigs[key], level)
+            for _, seen in ipairs(entry.levels or {}) do MobDB.NoteLevel(data.sigs[key], seen) end
         end
     end
     return merged

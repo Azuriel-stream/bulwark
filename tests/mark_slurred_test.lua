@@ -33,8 +33,8 @@ return function(_, t)
     is("Crimshon Guardshman ...hic!", nil, "Crimson Guardsman", true, "slurred s and hic: the data's name")
     is("Shrieking Banshee", nil, "Shrieking Banshee", true, "a real sh stays")
     is("Shhrieking Banshhee", nil, "Shrieking Banshee", true, "a real sh slurred")
-    is("Skeletal Shervant", { ["Skeletal Servant"] = {} }, "Skeletal Servant", true, "a saved name helps too")
-    is("Skeletal Shervant", nil, "Skeletal Shervant", false, "unknown with an sh: not sure")
+    is("Ghostly Shervant", { ["Ghostly Servant"] = {} }, "Ghostly Servant", true, "a saved name helps too")
+    is("Ghostly Shervant", nil, "Ghostly Shervant", false, "unknown with an sh: not sure")
     is("Nobody Knowsh ...hic!", nil, "Nobody Knowsh", false, "unknown and drunk: not sure, without the hic")
     is("Grumpy Troll", nil, "Grumpy Troll", true, "unknown, nothing slurred about it")
     is("Mosh Lord", { ["Mos Lord"] = {}, ["Moshh Lord"] = {} }, "Mosh Lord", false, "two candidates: not sure")
@@ -65,15 +65,15 @@ return function(_, t)
     t.eq(Plates.records.nameplate1.learnedName, "Cannon Master Willey", "the plate gets the clean name")
     t.ok(names["Cannon Master Willey"] and names["Cannon Master Willey"].prio == 1, "saved clean, as a boss")
     t.eq(names["Cannon Mashter Willey ...hic!"], nil, "the slur isn't saved")
-    Learned("nameplate2", "Skeletal Shervant")
-    t.eq(Plates.records.nameplate2.learnedName, "Skeletal Shervant", "unknown: shown as heard")
-    t.eq(names["Skeletal Shervant"], nil, "but not saved")
+    Learned("nameplate2", "Ghostly Shervant")
+    t.eq(Plates.records.nameplate2.learnedName, "Ghostly Shervant", "unknown: shown as heard")
+    t.eq(names["Ghostly Shervant"], nil, "but not saved")
     t.eq(#sim.errors, 0, "no Lua errors")
 
     ------------------------------------------------------------------ clean-up of saved names, and round 2 of the raise
     local saved = { ["Stratholme"] = { instanceID = STRAT, sigs = {}, names = {
         ["Ravaged Cadaver"] = Entry(6), ["Ravaged Cadaver ...hic!"] = Entry(4),
-        ["Skeletal Servant"] = Entry(5), ["Skeletal Shervant"] = Entry(5),
+        ["Ghostly Servant"] = Entry(5), ["Ghostly Shervant"] = Entry(5),
         ["Crimson Monk ...hic!"] = Entry(3, { icon = 5 }),      -- no clean twin: keeps its settings
         ["Shrieking Banshee"] = Entry(4), ["Fleshflayer Ghoul"] = Entry(4), ["Unheard Shade"] = Entry(4),
         ["Cannon Master Willey"] = Entry(4), ["Timmy the Cruel"] = Entry(4), ["Maleki the Pallid"] = Entry(7),
@@ -85,11 +85,11 @@ return function(_, t)
     MK = sim.env.Bulwark.Marking
     sim:Advance(10)
     names = MK.db.mobs["Stratholme"].names
-    t.ok(not names["Ravaged Cadaver ...hic!"] and not names["Skeletal Shervant"] and not names["Crimson Monk ...hic!"], "slurs gone")
-    t.ok(names["Ravaged Cadaver"].prio == 6 and names["Skeletal Servant"].prio == 5, "their clean twins stay, with their own settings")
+    t.ok(not names["Ravaged Cadaver ...hic!"] and not names["Ghostly Shervant"] and not names["Crimson Monk ...hic!"], "slurs gone")
+    t.ok(names["Ravaged Cadaver"].prio == 6 and names["Ghostly Servant"].prio == 5, "their clean twins stay, with their own settings")
     t.ok(names["Crimson Monk"] and names["Crimson Monk"].icon == 5, "a slur without a twin gets the clean name")
     t.ok(names["Shrieking Banshee"] and names["Fleshflayer Ghoul"] and names["Unheard Shade"], "real sh names stay")
-    t.ok(MK.db.slurredDropped["Stratholme"]["Skeletal Shervant"], "the old entries are kept aside")
+    t.ok(MK.db.slurredDropped["Stratholme"]["Ghostly Shervant"], "the old entries are kept aside")
     t.contains(sim.output, "cleaned up 3 name%(s%)", "printed")
     t.eq(names["Cannon Master Willey"].prio, 1, "round 2 raises a boss missed by round 1")
     t.eq(names["Timmy the Cruel"].prio, 4, "one raised before and set back by you stays")

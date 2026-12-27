@@ -84,4 +84,32 @@ return function(_, t)
     local said = false
     for _, line in ipairs(sim3.output) do if line:find("merged") then said = true end end
     t.ok(said, "the merge is announced")
+
+    -- Classic character models (Options > Character Models): the game reports the classic file of a race body.
+    local SD, HD = 119940, 1011653   -- human man
+    t.eq(MK.Rules.Body(122055), 968705, "tauren, as read in-game")
+    t.eq(MK.Rules.Body(TROGG), TROGG, "creature bodies stay")
+    for map, models in pairs(MK.InstanceMobs) do
+        for body in pairs(models) do t.eq(MK.Rules.Body(body), body, "the data has no classic body: " .. map) end
+    end
+    local function human(model, db)
+        return t.fresh(function(s) setup(false, db)(s); s.units.nameplate1.model = model end)
+    end
+    local seenSD, seenHD = human(SD), human(HD)
+    local sig = seenHD.env.Bulwark.Marking.Plates.records.nameplate1.sig
+    t.eq(sig, "elite|RAGE|" .. HD, "HD body")
+    t.eq(seenSD.env.Bulwark.Marking.Plates.records.nameplate1.sig, sig, "the same mob in both modes")
+
+    local db = { mobs = { ["Test Zone"] = { names = {}, sigs = {
+        ["elite|RAGE|119940"] = { type = "TANK", prio = 6, levels = { 11, 12 } },
+        ["elite|MANA|119940"] = { type = "TANK", prio = 7, levels = { 20, 21 } },
+        ["elite|MANA|1011653"] = { type = "TANK", prio = 2, levels = { 18, 19 } },
+    } } } }
+    local sim4 = human(SD, db)
+    sigs = sim4.env.BulwarkDB.marking.mobs["Test Zone"].sigs
+    t.eq(sigs["elite|RAGE|1011653"] and sigs["elite|RAGE|1011653"].prio, 6, "saved in classic mode: kept, on the HD body")
+    t.eq(sigs["elite|RAGE|119940"], nil, "old key gone")
+    t.eq(sigs["elite|MANA|1011653"].prio, 2, "saved in both modes: the HD entry stays")
+    t.eq(sim4.env.Bulwark.Marking.MobDB.LevelText(sigs["elite|MANA|1011653"]), "18-21", "with the levels of both")
+    t.eq(#sim4.errors, 0, "no Lua errors")
 end
