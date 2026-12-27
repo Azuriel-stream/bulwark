@@ -214,7 +214,7 @@ function Scanner.ScrollTiles(class, solo, byId)
             out[#out + 1] = {
                 tileKey = "SCROLL:" .. def.key, key = "SCROLL_" .. def.key,
                 label = (type(name) == "string" and name) or L["SCROLL_" .. def.key],
-                ids = idSet, warn = CONSUMABLE_WARN, expiresAt = ExpiryOf(FindAura(byId, idSet)),
+                ids = idSet, warn = CONSUMABLE_WARN, expiresAt = ExpiryOf(FindAura(byId, idSet)), value = rank.value,
                 action = { type = "item", item = "item:" .. rank.item, unit = "player" },
             }
         end
@@ -262,13 +262,43 @@ function Scanner.CheckedHere(where)
     return true
 end
 
+-- Something that doesn't stack with the item's buff does its job already (Data.lua D.ITEMS: group, rivals, scroll).
+local function ItemCovered(def, solo, byId)
+    local Roster = NS.AuditRoster
+    local g = def.group and GroupDef(def.group)
+    if g and ((not solo and Roster:Count(g.provider, g.subgroupOnly) > 0) or FindAura(byId, MergeIds(g.ids, g.greater))) then
+        return true
+    end
+    if def.rivals and FindAura(byId, Utils.ToSet(def.rivals)) then return true end
+    for _, s in ipairs(D.SCROLLS) do
+        if s.key == def.scroll then
+            for _, r in ipairs(s.ranks) do if byId[r.spell] then return true end end
+        end
+    end
+    return false
+end
+
+-- A scroll with the same effect in the plan: offering both would never end, each replaces the other. The item's buff on
+-- you: no scroll. Neither up: the stronger one. Returns true when the item's tile stays.
+local function BeatsScroll(def, byId, tiles)
+    for i, tile in ipairs(tiles) do
+        if def.scroll and tile.tileKey == "SCROLL:" .. def.scroll then
+            if not byId[def.buff] and tile.value > def.value then return false end
+            table.remove(tiles, i)
+            return true
+        end
+    end
+    return true
+end
+
 -- Item tiles (Data.lua D.ITEMS): in a dungeon or raid (some everywhere), carrying the item, its buff missing or about to
--- run out.
-function Scanner.ItemTiles(c, byId)
+-- run out, nothing else covering it. `tiles` = the plan so far (a weaker scroll is taken out of it).
+function Scanner.ItemTiles(c, solo, byId, tiles)
     local out = {}
     local inInstance = Scanner.CheckedHere("instances")
     for _, def in ipairs(D.ITEMS) do
-        if c[def.opt] and (def.everywhere or inInstance) and (C_Item.GetItemCount(def.item) or 0) > 0 then
+        if c[def.opt] and (def.everywhere or inInstance) and (C_Item.GetItemCount(def.item) or 0) > 0
+            and not ItemCovered(def, solo, byId) and BeatsScroll(def, byId, tiles) then
             local name = C_Item.GetItemNameByID(def.item)
             out[#out + 1] = {
                 tileKey = "ITEM:" .. def.key, key = "ITEM_" .. def.key,
@@ -428,7 +458,7 @@ function Scanner:BuildPlan(helpful)
     end
 
     -- Items with a buff (Elemental Attractor in dungeons and raids, crystals everywhere): solo too, own switches
-    for _, item in ipairs(Scanner.ItemTiles(c, byId)) do tiles[#tiles + 1] = item end
+    for _, item in ipairs(Scanner.ItemTiles(c, solo, byId, tiles)) do tiles[#tiles + 1] = item end
 
     -- 4. Healthstone: only when a warlock (other than you) is around and you carry none
     if c.checkHealthstone and Roster:CountOthers("WARLOCK") > 0 then

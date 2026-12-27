@@ -8,6 +8,7 @@ local function Key(k) return "ITEM:CRYSTAL_" .. k end
 return function(_, t)
     local s = t.fresh(function(s)
         H.Party(s)
+        s.units.party1.class = "ROGUE"   -- a priest covers Force (below)
         for _, id in ipairs({ RESTORE, YIELD, CHARGE }) do s.items[id] = 5 end
     end)
     H.Rescan(s)
@@ -52,6 +53,54 @@ return function(_, t)
     s.items[11564] = nil
     H.Rescan(s)
     t.ok(H.Find(s, Key("FORCE")) and not H.Planned(s, Key("WARD")), "Ward used up: only its tile is gone")
+
+    -- What doesn't stack (user 2026-12-27: Thorns). A provider in the group: no tile, unless you're alone
+    s.items[11564] = 2
+    s.env.BulwarkDB.audit.checkConsumables = true
+    local function plan(party1, auras, items)
+        s.group, s.units.party1.class = "party", party1
+        s.units.player.auras = {}
+        for _, id in ipairs(auras or {}) do
+            table.insert(s.units.player.auras, H.Aura(id, "Buff " .. id, { expirationTime = s.now + 1500, duration = 1800 }))
+        end
+        for _, id in ipairs({ 10305, 4421, 10306 }) do s.items[id] = nil end
+        for _, id in ipairs(items or {}) do s.items[id] = 1 end
+        s:Fire("GROUP_ROSTER_UPDATE")
+        H.Rescan(s)
+        local out = {}
+        for k in pairs(CRYSTALS) do if H.Planned(s, Key(k)) then out[#out + 1] = k end end
+        table.sort(out)
+        return table.concat(out, " ")
+    end
+    t.eq(plan("ROGUE"), "FORCE SPIRE WARD", "rogue: covers nothing")
+    t.eq(plan("DRUID"), "FORCE WARD", "druid in the group: no Spire")
+    t.eq(plan("PRIEST"), "SPIRE WARD", "priest in the group: no Force")
+    t.eq(plan("WARLOCK"), "FORCE SPIRE WARD", "a warlock alone doesn't hide Spire (which demon isn't known)")
+    t.eq(plan("ROGUE", { 9910 }), "FORCE WARD", "Thorns on you: no Spire")
+    t.eq(plan("ROGUE", { 11771 }), "FORCE WARD", "Fire Shield on you: no Spire")
+    t.eq(plan("ROGUE", { 27841 }), "SPIRE WARD", "Divine Spirit on you: no Force")
+    t.eq(plan("ROGUE", { 27681 }), "SPIRE WARD", "Prayer of Spirit on you: no Force")
+    t.eq(plan("ROGUE", { 11348 }), "FORCE SPIRE", "Elixir of Greater Defense: no Ward")
+    t.eq(plan("ROGUE", { 10301, 17540, 22790 }), "FORCE SPIRE WARD", "Retribution Aura, Stoneshield, Stout Beatdown stack")
+
+    -- Ward and a Protection scroll replace each other: never both. The stronger is offered, the one that's up counts
+    local scroll = function() return H.Planned(s, "SCROLL:PROTECTION") ~= nil end
+    t.eq(plan("ROGUE", nil, { 10305 }), "FORCE SPIRE", "scroll IV (240) carried: no Ward (200)")
+    t.ok(scroll(), "the scroll is offered")
+    t.eq(plan("ROGUE", nil, { 4421 }), "FORCE SPIRE WARD", "scroll III (180): Ward")
+    t.ok(not scroll(), "not the scroll")
+    t.eq(plan("ROGUE", { 15233 }, { 10305 }), "FORCE SPIRE WARD", "Ward up: its tile waits")
+    t.ok(not scroll() and not H.Find(s, Key("WARD")), "and nothing nags")
+    t.eq(plan("ROGUE", { 8095 }, { 4421 }), "FORCE SPIRE", "scroll III up: no Ward")
+    t.ok(scroll() and not H.Find(s, "SCROLL:PROTECTION"), "the scroll tile waits")
+    s.env.BulwarkDB.audit.checkScrolls = false
+    t.eq(plan("ROGUE", nil, { 10305 }), "FORCE SPIRE WARD", "scrolls switched off: Ward offered")
+    s.env.BulwarkDB.audit.checkScrolls = true
+    plan("DRUID")
+    s.group = "none"
+    s:Fire("GROUP_ROSTER_UPDATE")
+    H.Rescan(s)
+    t.ok(H.Find(s, Key("SPIRE")) and H.Find(s, Key("FORCE")), "alone again: all offered")
 
     -- The switch on Audit > Items: its own, the Attractor keeps its setting
     local NS, page = s.env.Bulwark, nil

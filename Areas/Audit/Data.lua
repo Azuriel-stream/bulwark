@@ -233,10 +233,20 @@ D.ICONS = {
 D.ITEMS = {
     { key = "ATTRACTOR", item = 281371, buff = 1297774, opt = "checkAttractor", label = "ITEM_ATTRACTOR" },
     -- Crystals (user 2026-12-27: only the ones with a long buff, so not Restore, Yield and Charge). Instant, used on you
-    -- [data: ItemXItemEffect + ItemEffect + SpellEffect, wowf 1.60.1.71619].
-    { key = "CRYSTAL_FORCE", item = 11563, buff = 15231, opt = "checkCrystals", label = "CRYSTAL_FORCE", everywhere = true }, -- +30 Spirit, 30 min
-    { key = "CRYSTAL_WARD", item = 11564, buff = 15233, opt = "checkCrystals", label = "CRYSTAL_WARD", everywhere = true },   -- +200 armor, 30 min
-    { key = "CRYSTAL_SPIRE", item = 11567, buff = 15279, opt = "checkCrystals", label = "CRYSTAL_SPIRE", everywhere = true }, -- 12 damage to attackers, 10 min
+    -- [data: ItemXItemEffect + ItemEffect + SpellEffect, wowf 1.60.1.71619]. No tile when something that doesn't stack covers it:
+    --   group  = a D.GROUP buff: its provider class is in the group, or the buff is on you (like the scrolls)
+    --   rivals = other buffs with the same effect: only while they're on you
+    --   scroll = the D.SCROLLS entry with the same effect: one of the two at a time, `value` decides which you're offered
+    -- Thorns [in-game, user]; the rest from Classic players' tests (Wowhead comments), Ironside and Phalanx assumed. These do
+    -- stack: Retribution Aura with Spire; Stoneshield and Ice Armor with Ward; Kreeg's Stout Beatdown with Force.
+    { key = "CRYSTAL_FORCE", item = 11563, buff = 15231, opt = "checkCrystals", label = "CRYSTAL_FORCE", everywhere = true,
+      group = "SPIRIT", scroll = "SPIRIT", value = 30 },            -- +30 Spirit, 30 min
+    { key = "CRYSTAL_WARD", item = 11564, buff = 15233, opt = "checkCrystals", label = "CRYSTAL_WARD", everywhere = true,
+      scroll = "PROTECTION", value = 200,                           -- +200 armor, 30 min
+      rivals = { 673, 3220, 11349, 11348, 1213917, 1250920 } },     -- defense elixirs, Ironside, Phalanx
+    { key = "CRYSTAL_SPIRE", item = 11567, buff = 15279, opt = "checkCrystals", label = "CRYSTAL_SPIRE", everywhere = true,
+      group = "THORNS",                                             -- 12 damage to attackers, 10 min
+      rivals = { 2947, 8316, 8317, 11770, 11771 } },                -- the imp's Fire Shield
 }
 
 -- Which classes can remove each debuff type, and from which level (Wowhead Forever learn levels:
