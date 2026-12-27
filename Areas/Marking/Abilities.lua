@@ -144,9 +144,12 @@ end
 -- Danger by name: its casts plus its melee. Melee (MK.MobMelee: damage per second before armour, so the same scale whoever it
 -- hits) counts as 10 s of swings on a tank in plate, who takes about 40 % of it (Stratholme combat log).
 local MELEE_WEIGHT = 10 * 0.4
+-- Only by the data of this instance: the same name elsewhere can be another mob (Spider).
 function Abilities.DangerOf(name, instanceID)
     local melee = MK.MobMelee and MK.MobMelee[instanceID] and MK.MobMelee[instanceID][name] or 0
-    return math.floor(Abilities.Danger((Abilities.Find(name, instanceID))) + melee * MELEE_WEIGHT + 0.5)
+    local entry, _, where = Abilities.Find(name, instanceID)
+    if where ~= instanceID then entry = nil end
+    return math.floor(Abilities.Danger(entry) + melee * MELEE_WEIGHT + 0.5)
 end
 
 -- What a mob is for the kill order: "HEALER" (heals others in the fight; a heal cast on low own health is for itself, and one any hit

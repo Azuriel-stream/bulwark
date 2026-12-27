@@ -23,6 +23,25 @@ return function(_, t)
     local data = MK.MobAbilities[STRAT]
     t.ok(A.Danger(data["Crimson Battle Mage"]) > 2 * A.Danger(data["Thuzadin Shadowcaster"]), "Battle Mage far above the Shadowcaster")
 
+    -- 2b. Spell damage at the mob's level, checked against recorded hits (Ruins of Lordaeron, Blackmaw Hold, Stratholme).
+    local function near(map, mob, id, low, high)
+        local got
+        for _, s in ipairs(A.Spells(MK.MobAbilities[map][mob])) do if s.id == id then got = s.damage end end
+        t.ok(got and got >= low and got <= high, ("%s %d: %s, expected %d-%d"):format(mob, id, tostring(got), low, high))
+    end
+    near(2999, "The Abandoned", 14907, 40, 80)            -- Frost Nova: 33 a hit, area x2 (was 351)
+    near(2999, "Skeletal Mage", 18266, 50, 90)            -- Curse of Agony: 15 a tick, 5 ticks (was 497)
+    near(2999, "Rath'mael", 13376, 50, 50)                -- Fire Shield: flat 1 + 1.2 per level = 25, area x2 (was 2)
+    near(2999, "Viktor the Vile", 3358, 45, 45)           -- Leech Poison: flat 15 a tick
+    near(2974, "Unbound Spirit", 1248008, 1200, 1450)     -- Fire Nova, new in Forever: 663 a hit, area x2 (was 40)
+    near(STRAT, "Crimson Battle Mage", 15253, 1400, 1700) -- Arcane Explosion: 789 a hit, area x2
+
+    -- 2c. Danger only from this instance's data: a Spider elsewhere casts, the ones in Ruins of Lordaeron don't.
+    local _, _, spiderAt = A.Find("Spider", 2999)
+    t.ok(spiderAt and spiderAt ~= 2999, "Spider has casts only in another instance")
+    t.eq(A.DangerOf("Spider", 2999), MK.MobMelee[2999]["Spider"] * 4, "its melee only")
+    t.eq(A.DangerOf("Spider", nil), 0, "outside an instance: unknown")
+
     -- 3. Best effort: the most dangerous cast of the whole pack first, whatever the mob order.
     for id, name in pairs({ [101] = "Small Bolt", [102] = "Big Blast", [103] = "Unknown Bolt", [104] = "Call Help" }) do sim.spells[id] = name end
     local mobs = {

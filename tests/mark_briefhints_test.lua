@@ -38,9 +38,9 @@ return function(_, t)
         end
     end
 
-    -- Mechanics: The Baron (no spell behind "Patrol" / "Hurl") show and post as notes.
+    -- Mechanics: The Baron's Patrol (no spell behind it) shows and posts as a note, next to the note of a real cast.
     local baron = B.FindEntry("The Baron", ROL)
-    t.eq(table.concat(baron.mechanics, ","), "@Hurl,@Patrol", "mechanics from the hints")
+    t.eq(table.concat(baron.mechanics, ","), "@Patrol", "mechanics from the hints")
     local list = B.MobSpells(baron, function(id) return hints[ROL]["The Baron"][id] end)
     local patrol
     for _, item in ipairs(list) do if item.spell.id == "@Patrol" then patrol = item end end
@@ -53,14 +53,28 @@ return function(_, t)
     sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
     sim:Advance(1)
     local lines = B.BuildLines((B.Plan()))
-    t.contains(lines, "Note: Hurl %(The Baron%): Throws the tank%. Aggro resets%.; Patrol %(The Baron%): Patrols: watch his path",
-        "mechanic notes posted")
+    t.contains(lines, "Knockout %(The Baron%): Knocks the tank away and stuns them for 6 s", "Knockout note posted")
+    t.contains(lines, "Patrol %(The Baron%): Patrols: watch his path", "mechanic note posted")
     -- Your override silences a mechanic.
     B.SetOverride("The Baron", "@Patrol", "ignore")
     lines = B.BuildLines((B.Plan()))
     t.eq(table.concat(lines, "\n"):find("Patrol", 1, true), nil, "ignored mechanic not posted")
-    t.contains(lines, "Hurl %(The Baron%)", "the other one still is")
+    t.contains(lines, "Knockout %(The Baron%)", "the other one still is")
     B.SetOverride("The Baron", "@Patrol", nil)
+
+    -- Ruins of Lordaeron (recorded combat log): the two events are waves, Rath'mael burns, Bjork's shield isn't to be purged.
+    local function rol(name)
+        local entry = B.FindEntry(name, ROL)
+        return B.BuildLines({ { name = name, count = 1, boss = true,
+            spells = B.MobSpells(entry, function(id) return hints[ROL][name][id] end) } })
+    end
+    sim.spells[13376], sim.spells[1301635], sim.spells[14099] = "Fire Shield", "Anti-Magic Shield", "Mighty Blow"
+    t.contains(rol("Viktor the Vile"), "Grim Campfire %(Viktor the Vile%): Five waves of undead", "Viktor's waves")
+    t.contains(rol("The Abandoned"), "Statue waves %(The Abandoned%): Three waves of undead", "statue waves")
+    t.contains(rol("Rath'mael"), "Fire Shield %(Rath'mael%): Burns everyone near him", "Fire Shield note")
+    t.contains(rol("Bjork"), "Anti%-Magic Shield %(Bjork%): Immune to spells for 3 s", "Bjork's shield: hold spells")
+    t.eq(hints[ROL]["Bjork"][1301635].flags[1], "important", "no purge flag on a magic immunity")
+    t.eq(hints[ROL]["Bjork"]["@Knockback"], nil, "Knockback is Mighty Blow, listed once")
 
     -- Jergosh alone (RFC): the hint makes Immolate a must the tank takes; the curse note follows.
     local jergosh = B.FindEntry("Jergosh the Invoker", RFC)
