@@ -83,8 +83,8 @@ all good. Each tile shows the live buff and timer even in combat.
   paladins) while no drink's buff is up; click to drink your best one.
 - **Elemental Attractor:** in a dungeon or raid with it in your bags, a tile while Magical Awareness is missing (or in its
   last minute); click to use it (Audit > Items).
-- **Crystals:** with a Crystal Force, Ward or Spire in your bags, a tile while its buff is missing (or in its last minute),
-  everywhere; click to use it on yourself (Audit > Items). No tile when something that doesn't stack covers it: Spire with a
+- **Crystals:** in a group with a Crystal Force, Ward or Spire in your bags, a tile while its buff is missing (or in its last minute),
+  anywhere; click to use it on yourself (Audit > Items). No tile when something that doesn't stack covers it: Spire with a
   druid in the group or Thorns / an imp's Fire Shield on you, Force with a priest in the group or Divine Spirit on you, Ward with
   a defense elixir on you. Of a crystal and a scroll with the same effect you're offered the stronger one.
 - **Healthstone:** when a warlock is in the group and you carry none.

@@ -40,11 +40,10 @@ return function(_, t)
     t.ok(H.Find(s, Key("FORCE")), "last minute: tile shown")
     s.units.player.auras = {}
 
-    -- Alone with Consumables off: still there. In a city: hidden like the other buff tiles. Used up: gone
-    s.group = "none"
+    -- Consumables off: still there (own switch). In a city: hidden like the other buff tiles. Used up: gone
     s.env.BulwarkDB.audit.checkConsumables = false
     H.Rescan(s)
-    t.ok(H.Find(s, Key("FORCE")), "solo, Consumables off: shown")
+    t.ok(H.Find(s, Key("FORCE")), "Consumables off: shown")
     local resting = s.env.IsResting
     s.env.IsResting = function() return true end
     H.Rescan(s)
@@ -54,7 +53,7 @@ return function(_, t)
     H.Rescan(s)
     t.ok(H.Find(s, Key("FORCE")) and not H.Planned(s, Key("WARD")), "Ward used up: only its tile is gone")
 
-    -- What doesn't stack (user 2026-12-27: Thorns). A provider in the group: no tile, unless you're alone
+    -- What doesn't stack (user 2026-12-27: Thorns). A provider in the group: no tile
     s.items[11564] = 2
     s.env.BulwarkDB.audit.checkConsumables = true
     local function plan(party1, auras, items)
@@ -96,11 +95,26 @@ return function(_, t)
     s.env.BulwarkDB.audit.checkScrolls = false
     t.eq(plan("ROGUE", nil, { 10305 }), "FORCE SPIRE WARD", "scrolls switched off: Ward offered")
     s.env.BulwarkDB.audit.checkScrolls = true
-    plan("DRUID")
-    s.group = "none"
-    s:Fire("GROUP_ROSTER_UPDATE")
-    H.Rescan(s)
-    t.ok(H.Find(s, Key("SPIRE")) and H.Find(s, Key("FORCE")), "alone again: all offered")
+
+    -- Solo (user 2026-12-27: rarely needed there): no crystal tiles, in a dungeon or with solo consumables on either
+    t.eq(plan("ROGUE"), "FORCE SPIRE WARD", "in a group: all offered")
+    local function solo()
+        s.group = "none"
+        s:Fire("GROUP_ROSTER_UPDATE")
+        H.Rescan(s)
+        for k in pairs(CRYSTALS) do if H.Planned(s, Key(k)) then return false end end
+        return true
+    end
+    t.ok(solo(), "solo: none")
+    s.env.BulwarkDB.audit.consumablesSolo = true
+    s.items[4421] = 1
+    t.ok(solo() and scroll(), "solo with consumables on: no crystals, the scroll is still offered")
+    s.env.BulwarkDB.audit.consumablesSolo = false
+    local isIn = s.env.IsInInstance
+    s.env.IsInInstance = function() return true, "party" end
+    t.ok(solo(), "alone in a dungeon: none")
+    s.env.IsInInstance = isIn
+    t.eq(plan("ROGUE"), "FORCE SPIRE WARD", "grouped again: back")
 
     -- The switch on Audit > Items: its own, the Attractor keeps its setting
     local NS, page = s.env.Bulwark, nil

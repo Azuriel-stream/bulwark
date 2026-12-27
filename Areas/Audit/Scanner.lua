@@ -263,10 +263,10 @@ function Scanner.CheckedHere(where)
 end
 
 -- Something that doesn't stack with the item's buff does its job already (Data.lua D.ITEMS: group, rivals, scroll).
-local function ItemCovered(def, solo, byId)
+local function ItemCovered(def, byId)
     local Roster = NS.AuditRoster
     local g = def.group and GroupDef(def.group)
-    if g and ((not solo and Roster:Count(g.provider, g.subgroupOnly) > 0) or FindAura(byId, MergeIds(g.ids, g.greater))) then
+    if g and (Roster:Count(g.provider, g.subgroupOnly) > 0 or FindAura(byId, MergeIds(g.ids, g.greater))) then
         return true
     end
     if def.rivals and FindAura(byId, Utils.ToSet(def.rivals)) then return true end
@@ -291,14 +291,16 @@ local function BeatsScroll(def, byId, tiles)
     return true
 end
 
--- Item tiles (Data.lua D.ITEMS): in a dungeon or raid (some everywhere), carrying the item, its buff missing or about to
--- run out, nothing else covering it. `tiles` = the plan so far (a weaker scroll is taken out of it).
+-- Item tiles (Data.lua D.ITEMS): in a dungeon or raid (`inGroup`: in a group, anywhere), carrying the item, its buff
+-- missing or about to run out, nothing else covering it. `tiles` = the plan so far (a weaker scroll is taken out of it).
 function Scanner.ItemTiles(c, solo, byId, tiles)
     local out = {}
     local inInstance = Scanner.CheckedHere("instances")
     for _, def in ipairs(D.ITEMS) do
-        if c[def.opt] and (def.everywhere or inInstance) and (C_Item.GetItemCount(def.item) or 0) > 0
-            and not ItemCovered(def, solo, byId) and BeatsScroll(def, byId, tiles) then
+        local here = inInstance
+        if def.inGroup then here = not solo end
+        if c[def.opt] and here and (C_Item.GetItemCount(def.item) or 0) > 0
+            and not ItemCovered(def, byId) and BeatsScroll(def, byId, tiles) then
             local name = C_Item.GetItemNameByID(def.item)
             out[#out + 1] = {
                 tileKey = "ITEM:" .. def.key, key = "ITEM_" .. def.key,
@@ -457,7 +459,7 @@ function Scanner:BuildPlan(helpful)
         if c.checkDrinks then tiles[#tiles + 1] = Scanner.DrinkTile(class, byId) end
     end
 
-    -- Items with a buff (Elemental Attractor in dungeons and raids, crystals everywhere): solo too, own switches
+    -- Items with a buff (Elemental Attractor in dungeons and raids, solo too; crystals in a group, anywhere): own switches
     for _, item in ipairs(Scanner.ItemTiles(c, solo, byId, tiles)) do tiles[#tiles + 1] = item end
 
     -- 4. Healthstone: only when a warlock (other than you) is around and you carry none
