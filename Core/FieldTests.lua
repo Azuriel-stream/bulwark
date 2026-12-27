@@ -410,11 +410,15 @@ function FT:Command(rest)
         else State(b).triggered = true; Show(b) end
     elseif a == "reset" and b ~= "" then
         if b == "all" then
-            wipe(db().results); wipe(db().progress); wipe(live)
-            NS:Print(L["FT_RESET_ALL"])
+            NS.Kit.Confirm(L["FT_RESET_ALL_ASK"], L["BTN_DELETE"], function()
+                wipe(db().results); wipe(db().progress); wipe(live)
+                NS:Print(L["FT_RESET_ALL"])
+            end)
         elseif defs[b] or db().results[b] then
-            db().results[b], db().progress[b], live[b] = nil, nil, nil
-            NS:Print(L["FT_RESET"], b)
+            NS.Kit.Confirm(string.format(L["FT_RESET_ASK"], b), L["BTN_DELETE"], function()
+                db().results[b], db().progress[b], live[b] = nil, nil, nil
+                NS:Print(L["FT_RESET"], b)
+            end)
         else
             NS:Print(L["FT_UNKNOWN"], b)
         end

@@ -94,6 +94,7 @@ return function(sim, t)
         question = function(d) return string.format("%s is drinking. Did the prompt show their %%?", d.name or "?") end }
     g:Slash("/bwk tests on")
     g:Slash("/bwk tests reset all")
+    g.env.Bulwark_Confirm.yes:Click()
     -- answer the any-time page question first
     g:Advance(20)
     t.eq(asking(g), "zz-page", "page question first")
@@ -143,6 +144,8 @@ return function(sim, t)
 
     -- reset brings a test back
     g:Slash("/bwk tests reset zz-announce")
+    t.ok(results(g)["zz-announce"], "asks first")
+    g.env.Bulwark_Confirm.yes:Click()
     t.eq(results(g)["zz-announce"], nil, "reset clears the result")
 
     ------------------------------------------------------------------ boss fight without boss1: stays open, 10 = no boss1

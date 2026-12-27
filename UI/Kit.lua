@@ -196,6 +196,41 @@ function Kit.Button(parent, text, width, onClick)
     return b
 end
 
+-- "Are you sure?" for everything that deletes saved data (user, 2026-12-27). Our own frame, not a StaticPopup: addon popups taint
+-- Blizzard's shared popup frames. One at a time; onYes runs only on the yes button. Esc, Cancel, another page or closing
+-- the window: nothing happens.
+local confirm
+function Kit.Confirm(text, yesLabel, onYes)
+    if not confirm then
+        confirm = CreateFrame("Frame", "Bulwark_Confirm", UIParent)
+        confirm:SetPoint("CENTER", 0, 80)
+        confirm:SetFrameStrata("FULLSCREEN_DIALOG")
+        confirm:EnableMouse(true)
+        Kit.Fill(confirm, C.bg)
+        Kit.Border(confirm, C.gold)
+        confirm.text = Kit.Paragraph(confirm, "", 330, 12)
+        confirm.text:SetPoint("TOP", 0, -16)
+        confirm.text:SetJustifyH("CENTER")
+        confirm.yes = Kit.Button(confirm, "", 120, function()
+            local run = confirm.onYes
+            confirm:Hide()
+            if run then run() end
+        end)
+        confirm.yes:SetPoint("BOTTOMRIGHT", confirm, "BOTTOM", -6, 12)
+        confirm.no = Kit.Button(confirm, NS.L["BTN_CANCEL"], 120, function() confirm:Hide() end)
+        confirm.no:SetPoint("BOTTOMLEFT", confirm, "BOTTOM", 6, 12)
+        confirm:SetScript("OnHide", function(self) self.onYes = nil end)
+        table.insert(UISpecialFrames, "Bulwark_Confirm")   -- Esc
+        confirm:Hide()
+    end
+    confirm.text:SetText(text)
+    confirm.yes:SetLabel(yesLabel)
+    confirm:SetSize(360, math.max(100, (confirm.text:GetStringHeight() or 0) + 66))
+    confirm.onYes = onYes
+    confirm:Show()
+end
+NS:On("WINDOW_CHANGED", function() if confirm then confirm:Hide() end end)
+
 -- On/off pill. onToggle(switch, wanted) decides and calls switch:SetOn() itself.
 function Kit.Switch(parent, onToggle)
     local s = CreateFrame("Button", nil, parent)

@@ -142,8 +142,7 @@ NS:AddPage(area.key, {
         local show = Kit.Button(errs, L["BTN_PRINT_ERRORS"], 130, function() NS:PrintErrors() end)
         show:SetPoint("TOPLEFT", 14, -62)
         local clear = Kit.Button(errs, L["BTN_CLEAR_ERRORS"], 130, function()
-            NS:ClearErrors()
-            page:refresh()
+            NS:ClearErrors(function() page:refresh() end)
         end)
         clear:SetPoint("LEFT", show, "RIGHT", 10, 0)
 

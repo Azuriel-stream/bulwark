@@ -92,7 +92,10 @@ local teamPage = NS:AddPage(area.key, {
         local announce = Kit.Button(parent, L["BTN_ANNOUNCE"], 130, function() MK.Team:Announce() end)
         announce:SetPoint("TOPLEFT", 0, by)
         Kit.Tooltip(announce, L["BTN_ANNOUNCE"], L["BTN_ANNOUNCE_DESC"])
-        local reset = Kit.Button(parent, L["BTN_RESET"], 100, function() MK.Team:Reset() end)
+        local reset = Kit.Button(parent, L["BTN_RESET"], 100, function()
+            Kit.Confirm(NS.L["MARK_RESET_ASK"], L["BTN_RESET"], function() MK.Team:Reset() end)
+        end)
+        page.reset = reset
         reset:SetPoint("LEFT", announce, "RIGHT", 10, 0)
         Kit.Tooltip(reset, L["BTN_RESET"], NS.L["MARK_RESET_TIP"])
     end,
@@ -172,7 +175,9 @@ local function MobRow(parent, i)
     row.choice:SetPoint("LEFT", 430, 0)
     Kit.Tooltip(row.choice, L["MOBS_CHOICE"], L["MOBS_CHOICE_DESC"])
     row.delete = Kit.Button(row, "X", 26, function()
-        if rowData[i] then MK.MobDB:Delete(page.zone, D(i).key) end
+        if not rowData[i] then return end
+        local zone, name = page.zone, D(i).key      -- the row can show another mob by the time you answer
+        Kit.Confirm(string.format(L["MOBS_DELETE_ASK"], name, zone), NS.L["BTN_DELETE"], function() MK.MobDB:Delete(zone, name) end)
     end)
     row.delete:SetPoint("LEFT", row.choice, "RIGHT", 6, 0)
     return row

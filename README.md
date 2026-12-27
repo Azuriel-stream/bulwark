@@ -18,6 +18,7 @@ marking keys again under Keybindings > AddOns > Bulwark.
 ## Opening Bulwark
 
 - `/bwk` (or `/bulwark`) opens and closes the window. Esc closes it too.
+- Everything that deletes something you saved (a mob, an enchant pick, the team setup, recorded errors) asks first.
 - The minimap button: left-click opens or closes the window, right-click opens Settings, drag to move it.
 
 ## Commands

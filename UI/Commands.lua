@@ -39,9 +39,14 @@ function NS:PrintErrors()
     if not NS.errorHook then NS:Print(L["ERRORS_NO_HOOK"]) end
 end
 
-function NS:ClearErrors()
-    wipe(NS.db.errors)
-    NS:Print(L["ERRORS_CLEARED"])
+-- Asks first. onDone: after they're cleared (Settings redraws its count).
+function NS:ClearErrors(onDone)
+    if #NS.db.errors == 0 then NS:Print(L["ERRORS_CLEARED"]) return end
+    NS.Kit.Confirm(string.format(L["ERRORS_CLEAR_ASK"], #NS.db.errors), L["BTN_CLEAR_ERRORS"], function()
+        wipe(NS.db.errors)
+        NS:Print(L["ERRORS_CLEARED"])
+        if onDone then onDone() end
+    end)
 end
 
 local function PrintStatus()

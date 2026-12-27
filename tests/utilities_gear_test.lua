@@ -212,8 +212,12 @@ return function(sim, t)
     t.ok(list.picks.rows[2].right:GetText() == "done" or list.picks.rows[1].right:GetText() == "done", "done marker")
     -- Remove a pick from the list page, then clear
     list.picks.rows[1].remove:Click()
+    t.eq(#(Gear.ShoppingList()), 2, "asks first")
+    sim.env.Bulwark_Confirm.yes:Click()
     t.eq(#(Gear.ShoppingList()), 1, "removed one")
     list.clear:Click()
+    t.eq(#(Gear.ShoppingList()), 1, "asks first")
+    sim.env.Bulwark_Confirm.yes:Click()
     t.eq(#(Gear.ShoppingList()), 0, "cleared")
     t.ok(list.empty:IsShown(), "empty note")
 end

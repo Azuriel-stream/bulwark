@@ -149,6 +149,7 @@ L["CC_DRUID"] = "Hibernate"
 -- Mob database window
 L["MOBS_TITLE"] = "Mob database"
 L["MOBS_EMPTY"] = "No mobs yet. The list fills up in dungeons as you target mobs."
+L["MOBS_DELETE_ASK"] = "Delete |cffffd160%s|r from the list of %s?"
 L["MOBS_PAGE"] = "Page %d/%d"
 L["MOBS_ZONE"] = "%s (%d)"
 L["MOBS_ZONE_HERE"] = "- you are here"
