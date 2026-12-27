@@ -34,6 +34,83 @@ FT:Define{
 -- Briefing.ReadMeter: a summon's hit credited to the creature, not its owner (session 54 fix).
 FT:Define{ id = "bwk-summon-credit", kind = "auto", title = "Briefing: summon credited" }
 
+-- Pack recognition (session 82): each time a targeted mob's real name is learned, compared with what Bulwark had made of it
+-- by its body and the mobs around it. Counted across sessions; done after CHECKS mobs it was sure about. Bodies only one mob
+-- has don't count (nothing to recognise). Fails if more than one in ten was wrong; `wrong` lists them.
+local CHECKS = 30
+FT:Define{
+    id = "bwk-packs", kind = "auto", title = "Marking: mobs recognised by their pack",
+    onSaw = function(d, st, rec)
+        local MK, guess = NS.Marking, rec.guess
+        st.seen = st.seen or setmetatable({}, { __mode = "k" })
+        if not guess or rec.dataName or rec.learnedUnsure or st.seen[rec] then return end
+        st.seen[rec] = true
+        local p = FT:Progress("bwk-packs")
+        for _, key in ipairs({ "checked", "unsure", "names", "namesRight", "roles", "rolesRight", "worstMs" }) do p[key] = p[key] or 0 end
+        p.wrong = p.wrong or {}
+        local real, id = rec.learnedName, MK.Plates.instanceID
+        local role = MK.Abilities.Role(real, id, MK.Rules.RoleFromPower(rec.power))
+        if guess.name then
+            p.names = p.names + 1
+            if guess.name == real then p.namesRight = p.namesRight + 1 end
+        end
+        if guess.role then
+            p.roles = p.roles + 1
+            if guess.role == role then p.rolesRight = p.rolesRight + 1 end
+        end
+        if guess.name or guess.role then p.checked = p.checked + 1 else p.unsure = p.unsure + 1 end
+        if (guess.name and guess.name ~= real) or (guess.role and guess.role ~= role) then
+            p.wrong[#p.wrong + 1] = string.format("%s: %s (%s) taken for %s (%s) in %s", tostring(rec.level), real, role,
+                guess.name or "?", guess.role or "?", tostring(id))
+        end
+        -- What looking at every plate in view costs, uncached.
+        local view = {}
+        for _, r in pairs(MK.Plates.records) do if r.hostile and not r.player and not r.dead then view[#view + 1] = r end end
+        local start = debugprofilestop()
+        MK.Packs.Guess(view, view, id)
+        local ms = debugprofilestop() - start
+        if ms >= p.worstMs then p.worstMs, p.worstPlates = ms, #view end
+        if p.checked < CHECKS then return end
+        for k, v in pairs(p) do d[k] = v end
+        local function Good(right, all) return all - right <= math.max(1, all * 0.1) end
+        return Good(p.namesRight, p.names) and Good(p.rolesRight, p.roles) and "pass" or "fail"
+    end,
+}
+NS.Marking:On("MOB_LEARNED", function(rec) FT:Saw("bwk-packs", rec) end)
+
+-- CC first (session 82): a CC mark planned although a tank mark was still free, on a mob you didn't set to CC yourself.
+FT:Define{
+    id = "bwk-cc-first", kind = "ask", title = "Marking: CC mark first",
+    when = function(d)
+        local MK = NS.Marking
+        local plan = MK.isEnabled and Utils.GetGroupType() ~= "none" and MK.Planner.plan
+        if not plan or #plan.entries < 3 then return false end
+        local used, cc, tank = {}, nil, {}
+        for _, e in ipairs(plan.entries) do
+            used[e.icon] = true
+            local text = MK.Utils.IconText(e.icon) .. " " .. MK.Planner.Describe(e.rec)
+            if e.reason == "cc" then
+                local known = MK.Planner.Knowledge(e.rec, MK:GetZoneMobs(MK.Plates.zone))
+                if not (known and known.type == "CC") then cc = cc or text end
+            else
+                tank[#tank + 1] = text
+            end
+        end
+        local free = false
+        for _, icon in ipairs(MK.Team:GetLadder()) do
+            if not used[icon] and not plan.reserved[icon] then free = true end
+        end
+        if not cc or not free then return false end
+        d.cc, d.tank = cc, table.concat(tank, ", ")
+        return true
+    end,
+    question = function(d)
+        return string.format("Bulwark planned a crowd control mark although tank marks were free:\nCC: %s\nTank: %s\n"
+            .. "1. Could that player control this mob?\n2. Was it a sensible pick, with healers left for the tank marks?",
+            tostring(d.cc), tostring(d.tank))
+    end,
+}
+
 -- Any boss: errors during the fight, threat and chat lockdown readings. Rev 2 stays open until a fight gives the boss1
 -- threat reading (rev 1 finished on the first boss, without one); 10 fights without boss1 = it doesn't exist, recorded too.
 local NO_BOSS1_FIGHTS = 10

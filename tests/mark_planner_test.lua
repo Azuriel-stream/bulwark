@@ -62,8 +62,10 @@ return function(sim, t)
     -- Instances: unknown creature type, no authored class -> no CC.
     b.ctype = nil
     plan = P.Build({ a, b, m }, nil, { ladder = { 8 }, ccSlots = slots })
-    t.eq(icons(plan).nameplate2, nil, "no CC without a creature type")
-    t.eq(#plan.overflow, 2, "both leftovers reported")
+    by = icons(plan)
+    t.eq(by.nameplate1, 5, "only the mob whose type is known is sheeped (CC first)")
+    t.eq(by.nameplate2, 8, "no CC without a creature type: killed")
+    t.eq(#plan.overflow, 1, "melee overflow")
 
     -- A mob taught as CC that no CC mark fits still gets a tank mark (it dies too).
     local trogg = H.rec("nameplate1", { level = 14 })

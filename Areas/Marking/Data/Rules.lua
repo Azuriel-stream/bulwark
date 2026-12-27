@@ -108,6 +108,8 @@ function Rules.CCWorthiness(role, tier)
     return row[TIER_BUCKET[tier] or "normal"]
 end
 
+function Rules.IsElite(tier) return TIER_BUCKET[tier] == "elite" end
+
 -- Rare and boss mobs are generally immune to player CC.
 function Rules.CCTierEligible(tier)
     local bucket = TIER_BUCKET[tier] or "normal"
@@ -160,6 +162,17 @@ local function MatchVariants(variants, powerToken, lo, hi, keep)
     end
     return (#byLevel > 0) and byLevel or byPower
 end
+
+-- Rows a plate can be, for Packs.lua: its power type and a level range that holds its level; none is a real answer.
+function Rules.AtLevel(variants, powerToken, level)
+    local rows = {}
+    for _, row in ipairs(MatchVariants(variants, powerToken, level, level)) do
+        if type(level) == "number" and row.lo <= level and row.hi >= level then table.insert(rows, row) end
+    end
+    return rows
+end
+
+function Rules.TypeName(letter) return TYPE_NAMES[letter] end
 
 local function UniqueNames(rows)
     local names, seen = {}, {}

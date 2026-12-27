@@ -1,0 +1,169 @@
+-- Pack recognition (Packs.lua: what a mob probably is, by its body and the mobs around it) and CC first (Planner.lua).
+local H = require("mark_helpers")
+local TEST, BRD = 99230, 230
+local BODY, OTHER, THIRD, SOLO = 1, 2, 3, 4   -- made-up models
+
+return function(_, t)
+    local sim = t.fresh(function(s) H.install(s) end)
+    local MK = sim.env.Bulwark.Marking
+    local Packs, Planner, Rules, MobDB = MK.Packs, MK.Planner, MK.Rules, MK.MobDB
+
+    -- "Medic" and "Guard" share a body; Medics stand with Footmen, Guards with Dogs. Rows: type;power;min;max;immune;flags;name.
+    MK.InstanceMobs[TEST] = {
+        [BODY] = { "H;M;50;54;P;;Medic", "H;M;50;54;;;Guard", "H;M;50;54;;B;Chief" },
+        [OTHER] = { "H;R;50;54;;;Footman" }, [THIRD] = { "B;R;50;54;;;Dog" },
+        [SOLO] = { "H;M;50;54;;;Twin A", "H;M;50;54;;;Twin B" },
+    }
+    MK.InstancePacks[TEST] = {
+        { "Medic", 20, 1, "3:40" }, { "Guard", 20, 1, "4:40" }, { "Footman", 40, 1, "1:40,3:20" }, { "Dog", 40, 1, "2:40,4:20" },
+        { "Chief", 1, 1, "" }, { "Twin A", 10, 1, "" }, { "Twin B", 10, 1, "" },
+    }
+    MK.MobAbilities[TEST] = {
+        ["Medic"] = { cls = 1, rank = 1, "1;heal;2000;allyhp;0;0;KO" },
+        ["Twin A"] = { cls = 8, rank = 1, "5;dmg;3000;range;0;0;K;;100" },
+        ["Twin B"] = { cls = 8, rank = 1, "5;dmg;3000;range;0;0;K;;300" },
+    }
+    local function mob(i, model, o)
+        o = o or {}
+        local r = H.rec("nameplate" .. i, { level = o.level or 52, power = o.power or "MANA", tier = o.tier })
+        r.model, r.unitTier, r.learnedName = model, o.tier or "elite", o.learnedName
+        return r
+    end
+    local function foot(i) return mob(i, OTHER, { power = "RAGE" }) end
+    local function dog(i) return mob(i, THIRD, { power = "RAGE" }) end
+    local function guess(rec, ...) local view = { rec, ... }; return Packs.Guess(view, view, TEST)[rec] end
+
+    -- 1. The neighbours decide.
+    local g = guess(mob(1, BODY), foot(2), foot(3), foot(4), foot(5))
+    t.eq(g.name, "Medic", "with Footmen: the Medic")
+    t.ok(g.sure >= 0.9 and g.role == "HEALER" and g.ctype == "Humanoid" and g.immune == "P", "its role, type and immunities")
+    t.eq(guess(mob(1, BODY), dog(2), dog(3), dog(4), dog(5)).name, "Guard", "with Dogs: the Guard")
+    g = guess(mob(1, BODY))
+    t.eq(g.name, nil, "alone: no name")
+    t.eq(g.role, nil, "nor a role (healer or not?)")
+    g = guess(mob(1, SOLO))
+    t.eq(g.name, nil, "two that always look alike: no name")
+    t.eq(g.role, "CASTER", "but both are casters")
+    t.ok(g.danger > MK.Abilities.DangerOf("Twin A", TEST) and g.danger < MK.Abilities.DangerOf("Twin B", TEST), "danger between the two")
+
+    -- 2. What it never says.
+    t.eq(guess(mob(1, BODY, { learnedName = "Guard" }), foot(2), foot(3), foot(4), foot(5)), nil, "a learned name is never guessed over")
+    t.eq(guess(mob(1, BODY, { level = 40 }), foot(2)), nil, "a level the data doesn't have")
+    t.eq(guess(mob(1, 77), foot(2)), nil, "an unknown body")
+    t.eq(next(Packs.Guess({ mob(1, BODY) }, {}, 12345)), nil, "a dungeon without pack data")
+    MK.InstanceMobs[TEST][5] = { "H;M;50;54;;B;Chief" }
+    g = guess(mob(1, 5), foot(2))
+    t.eq(g.name, nil, "never names a boss")
+    t.eq(g.role, nil, "nor gives it a role")
+    -- A learned neighbour is exact evidence, whatever its body says.
+    local known = mob(2, 77, { learnedName = "Footman" })
+    local three = guess(mob(1, BODY), known, mob(3, 77, { learnedName = "Footman" }), mob(4, 77, { learnedName = "Footman" }), mob(5, 77, { learnedName = "Footman" }))
+    t.eq(three and three.name, "Medic", "learned neighbours count")
+
+    -- 3. The planner uses it: name entry, then a tuned body entry, then the role.
+    local medic = mob(1, BODY)
+    medic.guess = { name = "Medic", sure = 0.95, role = "HEALER", ctype = "Humanoid", danger = 0, unkickable = false }
+    local function build(recs, zone, o)
+        o = o or {}
+        return Planner.Build(recs, zone, { ladder = o.ladder or { 8, 7, 6 }, ccSlots = o.cc,
+            role = function(r) return r.guess and r.guess.role or Rules.RoleFromPower(r.power) end,
+            danger = function(r) return r.dmg or 0 end, unkickable = function(r) return r.unk or false end })
+    end
+    local function entry(plan, rec) for _, e in ipairs(plan.entries) do if e.rec == rec then return e end end return {} end
+    t.eq(entry(build({ medic }), medic).prio, 1, "recognised healer: priority 1")
+    t.eq(entry(build({ medic }, { names = { Medic = { type = "TANK", prio = 6 } }, sigs = {} }), medic).prio, 6, "your entry for that name")
+    t.eq(entry(build({ medic }, { names = {}, sigs = { [medic.sig] = { type = "TANK", prio = 2 } } }), medic).prio, 1, "a body entry at its default gives way")
+    t.eq(entry(build({ medic }, { names = {}, sigs = { [medic.sig] = { type = "TANK", prio = 3 } } }), medic).prio, 3, "a body entry you tuned stays")
+    medic.learnedName = "Guard"
+    t.eq(entry(build({ medic }, { names = { Medic = { type = "TANK", prio = 6 }, Guard = { type = "TANK", prio = 7 } }, sigs = {} }), medic).prio, 7, "a learned name wins")
+
+    -- 4. CC first. a = the healer, b and c = melee, c hits harder.
+    local mage = { { mark = 5, class = "MAGE", alive = true } }
+    local two = { { mark = 5, class = "MAGE", alive = true }, { mark = 4, class = "MAGE", alive = true } }
+    local function hum(i, o)
+        local r = H.rec("nameplate" .. i, { ctype = "Humanoid", power = o.power, tier = o.tier, level = o.level })
+        r.dmg, r.unk, r.pick, r.guess = o.dmg, o.unk, o.pick, o.healer and { role = "HEALER" } or nil
+        return r
+    end
+    local function marks(recs, zone, o)
+        local plan, out = build(recs, zone, o), {}
+        for _, r in ipairs(recs) do local e = entry(plan, r); out[#out + 1] = (e.icon or 0) .. (e.reason == "cc" and "c" or "") end
+        return table.concat(out, " ")
+    end
+    local a, b, c = hum(1, { healer = true, power = "MANA", dmg = 900 }), hum(2, { dmg = 100 }), hum(3, { dmg = 500 })
+    t.eq(marks({ a, b, c }), "8 6 7", "no CC player: tank marks for all, as before")
+    t.eq(marks({ a, b, c }, nil, { cc = mage }), "8 7 5c", "the most dangerous is sheeped although tank marks are free; the healer dies")
+    t.eq(marks({ a, b, c }, nil, { cc = two }), "8 4c 5c", "two CC players: two controlled")
+    t.eq(marks({ b, c }, nil, { cc = two }), "8 5c", "one always stays to be killed")
+    t.eq(marks({ c }, nil, { cc = mage }), "8", "a lone mob is killed")
+    b.unk = true
+    t.eq(marks({ a, b, c }, nil, { cc = mage }), "8 5c 7", "a cast no kick stops comes before danger")
+    b.unk = nil
+    t.eq(marks({ a, b, c }, { names = {}, sigs = { [b.sig] = { type = "TANK", prio = 1 } } }, { cc = mage }):find("c"), nil, "nothing you put at 1 is controlled")
+    c.pick, b.pick = 1, 2
+    t.eq(marks({ a, b, c }, nil, { cc = mage }), "8 5c 7", "the first one you Shift-hovered is killed")
+    c.pick, b.pick = nil, nil
+    local a2 = hum(4, { healer = true, power = "MANA", dmg = 0, level = 20 })
+    t.eq(marks({ a, a2, c }, nil, { cc = mage, ladder = { 8 } }), "8 5c 0", "a healer the tank marks don't reach is controlled first")
+    t.eq(marks({ a, a2, c }, nil, { cc = mage }), "8 7 5c", "with tank marks for both healers it isn't")
+    local late = hum(5, { healer = true, power = "MANA", dmg = 50 }); late.sig = "late"
+    t.eq(marks({ late, b, c }, { names = {}, sigs = { late = { type = "TANK", prio = 5 } } }, { cc = mage, ladder = { 8, 7 } }), "7 8 5c",
+        "a healer you put later isn't urgent: the dangerous one is controlled")
+    t.eq(marks({ a, hum(6, { tier = "normal", dmg = 900 }) }, nil, { cc = mage }), "8 7", "not one that's dead in seconds")
+    t.eq(marks({ a, hum(6, { tier = "rare", dmg = 900 }) }, nil, { cc = mage }), "8 7", "nor a rare")
+    c.ctype = "Elemental"
+    t.eq(marks({ a, b, c }, nil, { cc = mage }), "8 5c 7", "only what the player can control")
+    c.ctype = "Humanoid"
+    local x, y = hum(7, {}), hum(8, { power = "MANA" })
+    t.eq(marks({ x, y, hum(9, {}) }, nil, { cc = mage }), "8 5c 7", "danger unknown: a caster")
+    -- The type a guess gives makes a CC legal; its immunities forbid it.
+    x.ctype, x.guess = nil, { role = "MELEE", ctype = "Humanoid" }
+    t.eq(marks({ a, x }, nil, { cc = mage }), "8 5c", "type by the pack")
+    x.guess.immune = "P"
+    t.eq(marks({ a, x }, nil, { cc = mage }), "8 7", "immune by the pack")
+    t.eq(#sim.errors, 0, "no Lua errors")
+
+    -- 5. In the game: a Blackrock Depths pack, nothing learned. Medic and Officer share a body.
+    local raw = {}
+    for model, rows in pairs(MK.InstanceMobs[BRD]) do
+        for _, v in ipairs(rows) do
+            local row = Rules.ParseVariant(v)
+            if row and row.name:find("^Anvilrage") then raw[row.name] = raw[row.name] or { model = model, row = row } end
+        end
+    end
+    local pack = { "Anvilrage Medic", "Anvilrage Medic", "Anvilrage Footman", "Anvilrage Soldier", "Anvilrage Officer" }
+    sim = t.fresh(function(s)
+        H.install(s)
+        s.env.IsInInstance = function() return true, "party" end
+        s.env.GetInstanceInfo = function() return "Blackrock Depths", "party", 1, "Normal", 5, 0, false, BRD, 5, nil, false end
+        local realName = s.env.UnitName
+        s.env.UnitName = function(u) if u:find("^nameplate") then return nil end return realName(u) end
+        s.units.target = nil
+        for i, name in ipairs(pack) do
+            local m = raw[name]
+            s.units["nameplate" .. i] = { guid = "Creature-0-1-0-1-1-" .. i, friendly = false, tier = "elite", model = m.model,
+                level = name:find("Officer") and m.row.hi or m.row.lo, power = m.row.p == "M" and "MANA" or "RAGE" }
+        end
+    end)
+    MK = sim.env.Bulwark.Marking
+    MK.Plates.Changed()
+    sim:Advance(2)
+    local recs = MK.Plates.records
+    t.ok(recs.nameplate1 and recs.nameplate1.guess, "plates get a guess")
+    t.eq(recs.nameplate1.guess.role, "HEALER", "the Medic is known as a healer before anyone targets it")
+    t.eq(recs.nameplate1.learnedName, nil, "nothing is stored as learned")
+    local prio = {}
+    for _, e in ipairs(MK.Planner.plan.entries) do prio[e.rec.token] = e.prio end
+    t.ok(prio.nameplate1 == 1 and prio.nameplate2 == 1 and prio.nameplate3 == 4, "Medics first")
+    sim:Slash("/bwk mark plan")
+    local said = false
+    for _, line in ipairs(sim.output) do if line:find("by its pack (", 1, true) then said = true end end
+    t.ok(said, "/bwk mark plan says it's recognised by the pack")
+    recs.nameplate3.guess = { name = "Anvilrage Footman", sure = 0.95 }
+    recs.nameplate3.dataName = nil
+    t.eq(MK.MobDB:Label(recs.nameplate3), "Anvilrage Footman (likely)", "a guessed name is shown as a guess")
+    MK.Plates.instanceID = nil
+    MK.Packs.Update()
+    t.eq(recs.nameplate1.guess, nil, "outside, guesses are gone")
+    t.eq(#sim.errors, 0, "no Lua errors in the dungeon")
+end

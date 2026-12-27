@@ -18,10 +18,31 @@ function Planner.Knowledge(rec, zoneMobs)
         local name = rec.name or rec.learnedName
         local e = name and zoneMobs.names[name]
         if e then return e, "name" end
+        local guess = not name and rec.guess and rec.guess.name     -- nearly certain by its pack (Packs.lua)
+        e = guess and zoneMobs.names[guess]
+        if e then return e, "pack" end
         e = zoneMobs.sigs[rec.sig] or (rec.sigBase and zoneMobs.sigs[rec.sigBase])
         if e then return e, "sig" end
     end
     return nil, "rules"
+end
+
+-- A body entry nobody tuned: it still has the priority its power type gives. It covers every mob with that body, so what's
+-- known about this one (a healer) counts more.
+local function Untouched(entry, rec)
+    return entry.type == "TANK" and not entry.icon
+        and tonumber(entry.prio) == Rules.RoleTierPrio(Rules.RoleFromPower(rec.power), rec.tier)
+end
+
+-- Which mobs a CC mark is kept for, before the tank marks are handed out (user, 2026-12-27: in the combat logs one mob
+-- controlled to the end saves more damage than any kill order). Not for a mob that must die first (priority 1: healers,
+-- bosses, your own 1s; or the first one you Shift-hovered) unless the tank marks run out before it, nor one that's dead in
+-- seconds (not elite).
+local function KeepForCC(c, firstPick)
+    if c.icon or not Rules.CCTierEligible(c.rec.tier) then return false end
+    if c.authoredCC then return true end
+    if not Rules.IsElite(c.rec.tier) or c.rec == firstPick then return false end
+    return c.noTankMark or not c.urgent
 end
 
 -- recs: plate records; zoneMobs: { names, sigs } or nil
@@ -46,9 +67,13 @@ function Planner.Build(recs, zoneMobs, ctx)
         local k, source = Planner.Knowledge(rec, zoneMobs)
         if not (k and k.type == "IGNORE") then
             local role = (k and k.role) or (ctx.role and ctx.role(rec)) or Rules.RoleFromPower(rec.power)
+            local prio = k and not (source == "sig" and Untouched(k, rec)) and tonumber(k.prio)
+            local guess = rec.guess
             table.insert(pack, {
                 rec = rec, role = role, source = source,
-                prio = (k and tonumber(k.prio)) or Rules.RoleTierPrio(role, rec.tier),
+                prio = prio or Rules.RoleTierPrio(role, rec.tier),
+                ctype = rec.ctype or (guess and guess.ctype) or nil,
+                immune = guess and guess.immune or rec.immune,
                 fixed = k and tonumber(k.icon),
                 authoredCC = (k and k.type == "CC") or false,
                 authoredClass = k and k.class,
@@ -74,6 +99,7 @@ function Planner.Build(recs, zoneMobs, ctx)
         if c.rec.tier == "boss" then bossPrio = math.min(bossPrio or c.prio, c.prio) end
     end
     for _, c in ipairs(pack) do
+        c.urgent = c.prio <= 1     -- must die first (CC below); a healer you put later isn't
         c.order = c.prio
         if bossPrio and c.add and c.prio == Rules.RoleTierPrio("HEALER", c.rec.tier) then c.order = math.min(c.prio, bossPrio) end
     end
@@ -100,7 +126,56 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
     end
 
-    -- 1. Kill pass down the ladder. Authored CC mobs wait for the CC pass when there are CC slots.
+    -- CC marks: mobs you taught as CC, then those with a cast no kick stops (user, 2026-12-26), then the most dangerous; if
+    -- nothing says how dangerous they are, a caster, then the last one in the kill order. A mob that should die first but gets
+    -- no tank mark (a second healer with only skull in use) comes before the merely dangerous.
+    local function AssignCC(cands, limit)
+        for i, c in ipairs(cands) do
+            c.ccRank = (c.authoredCC and 4 or 0) + (c.unkickable and 2 or 0) + (c.urgent and 1 or 0)
+            c.ccPos = i
+        end
+        table.sort(cands, function(a, b)
+            if a.ccRank ~= b.ccRank then return a.ccRank > b.ccRank end
+            if a.danger ~= b.danger then return a.danger > b.danger end
+            local ca, cb = a.role == "CASTER", b.role == "CASTER"
+            if ca ~= cb then return ca end
+            return a.ccPos > b.ccPos
+        end)
+        for _, c in ipairs(cands) do
+            local mark = (c.authoredCC or not limit or limit > 0)
+                and Rules.SelectCCSlot(c.authoredClass, c.ctype, slots, c.authoredCC, c.immune)
+            if mark and not used[mark] then
+                for _, s in ipairs(slots) do
+                    if s.mark == mark then s.used = true end
+                end
+                assign(c, mark, "cc")
+                if limit then limit = limit - 1 end
+            end
+        end
+    end
+
+    -- 1. CC first, also in a pack the tank marks could cover. One mob always stays to be killed.
+    if hasCC then
+        local firstPick, keep, free, tankMarks = nil, {}, 0, 0
+        for _, icon in ipairs(ctx.ladder) do
+            if not used[icon] then tankMarks = tankMarks + 1 end
+        end
+        for _, c in ipairs(pack) do
+            local pick = tonumber(c.rec.pick)
+            if pick and (not firstPick or pick < firstPick.pick) then firstPick = c.rec end
+            if c.reason ~= "cc" then free = free + 1 end
+            if not c.icon and not c.authoredCC then
+                c.noTankMark = tankMarks <= 0
+                tankMarks = tankMarks - 1
+            end
+        end
+        for _, c in ipairs(pack) do
+            if KeepForCC(c, firstPick) then table.insert(keep, c) end
+        end
+        AssignCC(keep, free - 1)
+    end
+
+    -- 2. Kill pass down the ladder. Authored CC mobs without a mark wait for the fallback below when there are CC slots.
     local li = 1
     local function NextLadderIcon()
         while li <= #ctx.ladder do
@@ -117,34 +192,17 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
     end
 
-    -- 2. CC pass on the leftovers: mobs you taught as CC, then those with a cast no kick stops (user, 2026-12-26), then
-    -- healers, else kill-last first (legacy ADR 0002: prio decides, CC the tail).
-    local ccCands = {}
+    -- 3. CC marks still free go to the mobs left over (legacy ADR 0002: only those worth it).
+    local left = {}
     for _, c in ipairs(pack) do
         if not c.icon and Rules.CCTierEligible(c.rec.tier)
             and (c.authoredCC or c.unkickable or Rules.MeetsAutoCCFloor(c.role, c.rec.tier)) then
-            table.insert(ccCands, c)
+            table.insert(left, c)
         end
     end
-    for i, c in ipairs(ccCands) do
-        c.ccRank = (c.authoredCC and 4 or 0) + (c.unkickable and 2 or 0) + (c.role == "HEALER" and 1 or 0)
-        c.ccPos = i
-    end
-    table.sort(ccCands, function(a, b)
-        if a.ccRank ~= b.ccRank then return a.ccRank > b.ccRank end
-        return a.ccPos > b.ccPos
-    end)
-    for _, c in ipairs(ccCands) do
-        local mark = Rules.SelectCCSlot(c.authoredClass, c.rec.ctype, slots, c.authoredCC, c.rec.immune)
-        if mark and not used[mark] then
-            for _, s in ipairs(slots) do
-                if s.mark == mark then s.used = true end
-            end
-            assign(c, mark, "cc")
-        end
-    end
+    AssignCC(left)
 
-    -- 3. A CC mob that no CC mark fits (slot taken, CC illegal on its type, immune) still dies: next tank mark.
+    -- 4. A CC mob that no CC mark fits (slot taken, CC illegal on its type, immune) still dies: next tank mark.
     for _, c in ipairs(pack) do
         if not c.icon and c.authoredCC then
             local icon = NextLadderIcon()
@@ -158,7 +216,7 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
     end
 
-    -- 4. Never drop silently.
+    -- 5. Never drop silently.
     for _, c in ipairs(pack) do
         if not c.icon then table.insert(overflow, c.rec) end
     end
@@ -272,14 +330,25 @@ function Planner:Rebuild()
     local zoneMobs = MK.db.mobs[Plates.zone]
     local reserved, onCorpses, stale = ReservedIcons()
     for icon in pairs(MK.Team:FollowIcons()) do reserved[icon] = true; stale[icon] = nil end   -- a fixed icon must never move them
+    MK.Packs.Update()
+    local id = Plates.instanceID
     Planner.plan = Planner.Build(recs, zoneMobs, {
         ladder = MK.Team:GetLadder(),
         ccSlots = MK.Team:GetCCSlots(),
         reserved = reserved,
-        danger = function(rec) return MK.Abilities.DangerOf(MK.Learn.NameOf(rec), Plates.instanceID) end,
-        role = function(rec) return MK.Abilities.Role(MK.Learn.NameOf(rec), Plates.instanceID, Rules.RoleFromPower(rec.power)) end,
+        -- By name (readable, learned, or the only one in the data), else by what the pack says (Packs.lua), else by power type.
+        danger = function(rec)
+            local name = MK.Learn.NameOf(rec)
+            return not name and rec.guess and rec.guess.danger or MK.Abilities.DangerOf(name, id)
+        end,
+        role = function(rec)
+            local name, power = MK.Learn.NameOf(rec), Rules.RoleFromPower(rec.power)
+            return not name and rec.guess and rec.guess.role or MK.Abilities.Role(name, id, power)
+        end,
         unkickable = function(rec, role)
-            return MK.Abilities.Unkickable(MK.Learn.NameOf(rec), Plates.instanceID, role == "CASTER" or role == "HEALER")
+            local name = MK.Learn.NameOf(rec)
+            if not name and rec.guess then return rec.guess.unkickable end
+            return MK.Abilities.Unkickable(name, id, role == "CASTER" or role == "HEALER")
         end,
     })
     Planner.plan.skipped = skipped
@@ -326,6 +395,12 @@ function Planner:Report()
             Planner.TypeText(e.rec))
         detail = detail .. (rawget(L, "PLAN_WHY_" .. tostring(e.role)) or "")
         if e.unkickable then detail = detail .. L["PLAN_WHY_UNKICKABLE"] end
+        local guess = not MK.Learn.NameOf(e.rec) and e.rec.guess
+        if guess and guess.name then
+            detail = detail .. string.format(L["PLAN_GUESS_NAME"], math.floor(guess.sure * 100))
+        elseif guess and guess.role then
+            detail = detail .. string.format(L["PLAN_GUESS_ROLE"], math.floor(guess.roleSure * 100))
+        end
         if (e.danger or 0) > 0 then detail = detail .. string.format(L["PLAN_DANGER"], e.danger) end
         print(string.format(L["PLAN_LINE"], Utils.IconText(e.icon), detail))
     end

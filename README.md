@@ -125,8 +125,14 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Equal priorities:** a healer, then a boss, then the most dangerous mob: the damage of its casts (cleaves count for the
   extra players they hit) plus how hard it swings, before armour. Your own priorities and your Shift-hover order always
   come first. `/bwk mark plan` shows the danger number and why a mob is marked early.
-- **Crowd control marks** go to mobs you set to CC first, then to mobs with a cast no kick stops, then to healers, then to
-  the last ones in the kill order.
+- **Crowd control first:** a CC mark with a player in the group is used in every pack of two or more, before the tank marks
+  are handed out: on a mob you set to CC, else one with a cast no kick stops, else the most dangerous one that player can
+  control. Mobs that must die first (priority 1, or the first one you Shift-hovered) get a tank mark instead, unless the
+  tank marks run out. Never on bosses, rares or (unless you set them to CC) non-elite mobs while tank marks are free. Don't
+  want it for a pack? Switch the CC mark off in the HUD.
+- **Recognised by the pack:** before you target a mob, Bulwark works out what it probably is from its body, level, elite or
+  not, and the mobs around it (1.12 spawn data, classic dungeons and raids). It only acts when it's at least 90 % sure; a
+  name learned by targeting always wins. `/bwk mark plan` says "recognised by its pack" or "role by its pack".
 - **Mob names in dungeons:** the game hides mob names and marks from addons inside dungeons. When you target a mob,
   Bulwark sends you a hidden whisper with `%t`; the game fills in the mob's name and mark, so Bulwark learns them.
   You normally don't see these whispers (one can show up if a boss fight starts just as it's sent). Tab through a
