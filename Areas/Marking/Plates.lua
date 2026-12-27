@@ -275,18 +275,23 @@ local function RereadAll()
     end
 end
 
+-- Adds a hostile plate to the pack selection (Shift-hover, pick key). Hover order = kill order among equal priority.
+function Plates:Select(token)
+    local rec = Plates.records[token]
+    if not rec or not rec.hostile or Plates.selected[token] then return end
+    pickSeq = pickSeq + 1
+    Plates.selected[token] = pickSeq
+    MK:Print(MK.L["SELECT_ADDED"], Plates:CountSelected())
+    Changed()
+end
+
 -- Shift-hover: add the mouseover mob to the pack selection (UnitIsUnit stays readable in dungeons, run 3).
 local function OnMouseover()
     if not MK:Get("shiftSelect") or not IsShiftKeyDown() or InCombatLockdown() then return end
-    for token, rec in pairs(Plates.records) do
+    for token in pairs(Plates.records) do
         local ok, same = pcall(UnitIsUnit, "mouseover", token)
         if ok and not Utils.IsSecret(same) and same == true then
-            if rec.hostile and not Plates.selected[token] then
-                pickSeq = pickSeq + 1
-                Plates.selected[token] = pickSeq
-                MK:Print(MK.L["SELECT_ADDED"], Plates:CountSelected())
-                Changed()
-            end
+            Plates:Select(token)
             return
         end
     end

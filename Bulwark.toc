@@ -64,6 +64,7 @@ Areas\Marking\Team.lua
 Areas\Marking\MobDB.lua
 Areas\Marking\Planner.lua
 Areas\Marking\Marker.lua
+Areas\Marking\Picker.lua
 Areas\Marking\Overlay.lua
 Areas\Marking\HUD.lua
 Areas\Marking\Keys.lua

@@ -12,6 +12,8 @@ local Utils = MK.Utils
 
 local TAG = "BWK~"             -- sent "BWK~<n>~%t"; the echo reads "BWK~<n>~{rt4}Twilight Grunt"
 local MIN_GAP = 0.25           -- seconds between whispers (a burst of Tab presses sends the last target only)
+local PICK_GAP = 0.1            -- the same for the pick key: each mob counts, and a sweep over a pack is quick
+local PICK_AGAIN = 2            -- no second question about a mob within this time (several wheel notches on it)
 local PENDING_TTL = 10         -- an echo later than this is ignored
 
 local seq, lastSend = 0, -math.huge
@@ -186,8 +188,41 @@ local function Wanted(rec)
     return rec.learnedName == nil or rec.learnedEpoch ~= markEpoch
 end
 
+local function CanAsk()
+    return MK.isEnabled and MK:Get("learnNames") and not inEncounter and not NS.Utils.ChatRestricted()
+end
+
+-- Whispers ourselves code ("%t" or "%f"), which the client turns into the name of the unit it stands for: rec.
+local function Ask(rec, code)
+    local me = MK.Team.FullName("player")
+    if not me then return end
+    seq = seq + 1
+    pending[seq] = { rec = rec, epoch = markEpoch, at = GetTime(), focus = code == "%f" }
+    lastSend = GetTime()
+    local ok, err = pcall(C_ChatInfo.SendChatMessage, TAG .. seq .. "~" .. code, "WHISPER", nil, me)
+    if not ok then
+        pending[seq] = nil
+        MK:Debug("learn: send failed (%s)", tostring(err))
+    end
+end
+
+-- The pick key (Picker.lua) just made rec the focus: learn its name from "%f". Too soon after the last whisper: asked a
+-- moment later, if it's still the focus.
+function Learn:TryFocus(rec)
+    if not CanAsk() or rec.name or rec.learnedName or rec.dead or MK.Plates.records[rec.token] ~= rec then return end
+    for _, p in pairs(pending) do
+        if p.rec == rec and GetTime() - p.at < PICK_AGAIN then return end
+    end
+    local wait = lastSend + PICK_GAP - GetTime()
+    if wait > 0 then
+        C_Timer.After(wait, function() if MK.Picker.FocusIs(rec) then Learn:TryFocus(rec) end end)
+        return
+    end
+    Ask(rec, "%f")
+end
+
 function Learn:Try()
-    if not MK.isEnabled or not MK:Get("learnNames") or inEncounter or NS.Utils.ChatRestricted() then return end
+    if not CanAsk() then return end
     if not UnitExists("target") then return end
     local rec = MK.Plates:RecordFor("target")
     if not Wanted(rec) then return end
@@ -199,16 +234,7 @@ function Learn:Try()
         end
         return
     end
-    local me = MK.Team.FullName("player")
-    if not me then return end
-    seq = seq + 1
-    pending[seq] = { rec = rec, epoch = markEpoch, at = GetTime() }
-    lastSend = GetTime()
-    local ok, err = pcall(C_ChatInfo.SendChatMessage, TAG .. seq .. "~%t", "WHISPER", nil, me)
-    if not ok then
-        pending[seq] = nil
-        MK:Debug("learn: send failed (%s)", tostring(err))
-    end
+    Ask(rec, "%t")
 end
 
 local function OnEcho(text)
@@ -221,10 +247,15 @@ local function OnEcho(text)
     if not name then return end
     local heard, sure = name, nil
     name, sure = Learn.Sober(heard, MK.Plates.instanceID, MK:GetZoneMobs(MK.Plates.zone).names)
-    rec.learnedName, rec.learnedIcon, rec.learnedEpoch = name, icon, entry.epoch
+    rec.learnedName = name
+    -- "%t" also tells the mark (none = not marked). Whether "%f" does isn't known: only a mark it shows counts, and the mob
+    -- is asked about again once you target it.
+    local marks = not entry.focus or icon > 0
+    if marks then rec.learnedIcon, rec.learnedEpoch = icon, entry.epoch end
     rec.learnedUnsure = not sure or nil     -- MobDB doesn't save it
     MK.Plates.Identify(rec)            -- its own type, immunities and boss flag instead of the body's
-    Learn.Claim(rec, icon, entry.at)   -- the time it was asked: a mark change after that is newer
+    if marks then Learn.Claim(rec, icon, entry.at) end   -- the time it was asked: a mark change after that is newer
+    if entry.focus then MK:Print(MK.L["PICK_LEARNED"], name) end
     if name ~= heard or not sure then MK:Debug("learn: heard \"%s\"%s", heard, sure and "" or " (not sure, not saved)") end
     MK:Debug("learn: %s = %s%s", rec.token, name, icon > 0 and (" (mark " .. icon .. ")") or "")
     MK:Fire("MOB_LEARNED", rec)

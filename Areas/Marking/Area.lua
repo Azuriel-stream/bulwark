@@ -693,6 +693,7 @@ local KEY_ROWS = {
     { button = "SkullButton", label = "KEY_SKULL" },
     { button = "CycleButton", label = "KEY_CYCLE" },
     { button = "ClearButton", label = "KEY_CLEAR" },
+    { button = "PickButton", label = "KEY_PICK" },
     { button = "BriefButton", label = "KEY_BRIEF" },
 }
 

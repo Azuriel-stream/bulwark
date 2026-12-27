@@ -112,6 +112,9 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Mark planned pack:** marks the planned pack (faint icons above the nameplates show the plan).
 - **Next skull on target** and **next free icon on target:** in-combat overrides on your target.
 - **Clear all marks:** follow marks come back on.
+- **Pick mob under the mouse:** adds the mob under your mouse to the pack selection (like Shift-hover) and learns its real
+  name in dungeons, without changing your target. Made for Shift + mouse wheel: sweep over the pack and scroll one notch on
+  each mob. It sets your focus to that mob. Out of combat only.
 - **Post briefing:** posts the briefing for the pack in view (see Briefing below).
 
 - **Team page:** the kill order (top first), each mark's role (Tank, CC or Follow) and player; Announce posts it,

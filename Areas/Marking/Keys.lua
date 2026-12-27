@@ -47,11 +47,12 @@ function Keys.OldMacros()
     return found
 end
 
--- Current keys for the marking buttons and the briefing key (nil = unbound).
+-- Current keys for the marking buttons, the briefing key and the pick key (nil = unbound).
 function Keys.Current()
     local keys = {}
     for _, button in ipairs(BUTTONS) do keys[button] = GetBindingKey(Binding("BWK_", button)) end
     keys.BriefButton = GetBindingKey(Binding("BWK_", "BriefButton"))
+    keys.PickButton = GetBindingKey(Binding("BWK_", "PickButton"))
     return keys
 end
 

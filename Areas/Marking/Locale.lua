@@ -9,6 +9,7 @@ _G["BINDING_NAME_CLICK BWK_SkullButton:LeftButton"] = "Next skull on target"
 _G["BINDING_NAME_CLICK BWK_CycleButton:LeftButton"] = "Next free icon on target"
 _G["BINDING_NAME_CLICK BWK_ClearButton:LeftButton"] = "Clear all marks"
 _G["BINDING_NAME_CLICK BWK_BriefButton:LeftButton"] = "Post briefing"
+_G["BINDING_NAME_CLICK BWK_PickButton:LeftButton"] = "Pick mob under the mouse"
 
 
 L["ICON_1"] = "Star"
@@ -53,6 +54,8 @@ L["OPT_NEAR_DESC"] = "Out of combat, only mobs within about 30 yards that you ca
 L["SKIP_MARKED"] = "already wears an icon"
 L["PLAN_FROZEN"] = "In combat: the plan is frozen until combat ends."
 L["SELECT_ADDED"] = "Added to the pack (%d selected). Clear key or /bwk mark select clear resets."
+L["PICK_LEARNED"] = "Learned: %s"
+L["PICK_NO_FOCUS"] = "Couldn't focus that mob, so its name stays unknown."
 L["SELECT_CLEARED"] = "Pack selection cleared."
 
 L["LEARN_USAGE"] = "Usage: /bwk mark learn <1-9|ignore|cc> [icon 1-8 | cc class]  (hover or target the mob)"

@@ -8,6 +8,7 @@
 	<Binding name="CLICK BWK_SkullButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
 	<Binding name="CLICK BWK_CycleButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
 	<Binding name="CLICK BWK_ClearButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
+	<Binding name="CLICK BWK_PickButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
 	<Binding name="CLICK BWK_BriefButton:LeftButton" category="BINDING_HEADER_BULWARK"/>
 	<Binding name="CLICK BWK_ManaBreakButton:LeftButton" header="BULWARK_AUDIT" category="BINDING_HEADER_BULWARK"/>
 </Bindings>
