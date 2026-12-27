@@ -161,7 +161,8 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   those mobs too, `/bwk mark plan` shows who wears an icon, and an icon on a mob Bulwark saw die is reused even when its
   corpse is out of range.
 - **Mobs page:** the mobs known in each zone, by name, page by page. In dungeons the list fills itself as you target mobs, and
-  after each fight from the game's damage meter. Each mob has one choice:
+  after each fight from the game's damage meter. Mobs that only appear when another mob summons them in a fight (Scorching Totem)
+  are left out: there's nothing to mark before the pull. Each mob has one choice:
   - **Auto** (every mob starts here): Bulwark decides from what it knows about the mob; "Auto (boss)" means it's killed first.
   - **Kill first:** before everything else, bosses too.
   - **Kill last:** after everything else.

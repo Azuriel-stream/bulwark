@@ -580,3 +580,28 @@ MK.InstanceMobs = {
 [2530432]={"U;R;18;18;;B;The Abandoned"},
 },
 }
+-- [instance map ID] = mobs that only exist once another mob summons them in a fight (the generator says how it's decided).
+MK.SummonedMobs = {
+[33]={["Lupine Delusion"]=true}, -- Shadowfang Keep
+[36]={["Remote-Controlled Golem"]=true}, -- Deadmines
+[47]={["Boar Spirit"]=true,["Earthbind Totem"]=true,["Earthgrab Totem"]=true,["Elemental Protection Totem"]=true,["Healing Ward V"]=true,["Lava Spout Totem"]=true}, -- Razorfen Kraul
+[70]={["Healing Ward"]=true,["Lava Spout Totem"]=true,["Obsidian Shard"]=true,["Sand Storm"]=true}, -- Uldaman
+[90]={["Burning Servant"]=true,["Dark Iron Land Mine"]=true}, -- Gnomeregan
+[109]={["Atal'ai Deathwalker's Spirit"]=true,["Atal'ai Skeleton"]=true,["Atal'ai Totem"]=true,["Earthgrab Totem"]=true}, -- Sunken Temple
+[129]={["Frost Spectre"]=true,["Skeletal Shadowcaster"]=true}, -- Razorfen Downs
+[189]={["Illusionary Phantasm"]=true}, -- Scarlet Monastery
+[209]={["Earthgrab Totem"]=true,["Greater Healing Ward"]=true,["Lava Spout Totem"]=true,["Servant of Antu'sul"]=true,["Ward of Zum'rah"]=true}, -- Zul'Farrak
+[229]={["Elemental Protection Totem"]=true,["Flame Buffet Totem"]=true,["Scarshield Portal"]=true,["Superior Healing Ward"]=true}, -- Blackrock Spire
+[230]={["Burning Spirit"]=true,["Scorching Totem"]=true,["Spawn of Bael'Gar"]=true,["Voidwalker Minion"]=true}, -- Blackrock Depths
+[289]={["Illusion of Jandice Barov"]=true,["Risen Lackey"]=true}, -- Scholomance
+[309]={["Brain Wash Totem"]=true,["Frenzied Bloodseeker Bat"]=true,["Infernal"]=true,["Jungle Toad"]=true,["Ohgan"]=true,["Poisonous Cloud"]=true,["Portal of Madness"]=true,["Superior Healing Ward"]=true,["Voodoo Spirit"]=true}, -- Zul'Gurub
+[329]={["Bile Slime"]=true,["Broken Cadaver"]=true,["Crimson Rifleman"]=true,["Crypt Scarab"]=true,["Mindless Skeleton"]=true,["Summoned Water Elemental"]=true,["Undead Scarab"]=true}, -- Stratholme
+[349]={["Noxxion's Spawn"]=true}, -- Maraudon
+[409]={["Lava Spawn"]=true}, -- Molten Core
+[429]={["Earthgrab Totem"]=true,["Eye of Immol'thar"]=true,["Hydroling"]=true,["Mana Burst"]=true,["Massive Geyser"]=true,["Netherwalker"]=true}, -- Dire Maul
+[469]={["Demon Portal"]=true}, -- Blackwing Lair
+[509]={["Hive'Zara Larva"]=true,["Hive'Zara Swarmer"]=true}, -- Ruins of Ahn'Qiraj
+[531]={["Giant Claw Tentacle"]=true,["Giant Eye Tentacle"]=true,["Spawn of Fankriss"]=true,["Vekniss Borer"]=true}, -- Ahn'Qiraj Temple
+[533]={["Lightning Totem"]=true}, -- Naxxramas
+[2974]={["Feral Spirit"]=true}, -- Blackmaw Hold
+}

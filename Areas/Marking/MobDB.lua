@@ -108,6 +108,12 @@ function MobDB.IsUnknownName(name)
     return name == "Unknown" or (UNKNOWNOBJECT ~= nil and name == UNKNOWNOBJECT) or (UNKNOWN ~= nil and name == UNKNOWN)
 end
 
+-- Only there once another mob summons it in a fight (Scorching Totem), so there's nothing to plan (user, 2026-12-27).
+function MobDB.IsSummon(instanceID, name)
+    local list = MK.SummonedMobs and MK.SummonedMobs[instanceID]
+    return list and list[name] or false
+end
+
 -- Returns the new entry, or nil if nothing was added. level: seen on the mob, or nil.
 function MobDB:AdoptName(name, level)
     if type(name) ~= "string" or name == "" or MobDB.IsUnknownName(name) or not MK.Plates.inInstance
@@ -117,7 +123,7 @@ function MobDB:AdoptName(name, level)
         MobDB.NoteLevel(zone.names[name], level)
         return nil
     end
-    if not MK:Get("record") then return nil end
+    if not MK:Get("record") or MobDB.IsSummon(MK.Plates.instanceID, name) then return nil end
     local entry = {}
     zone.names[name] = entry
     MobDB.NoteLevel(entry, level)
@@ -221,11 +227,31 @@ function MobDB.ToChoices(mobs)
     end
 end
 
+-- Summons saved before they were left out (and any the data adds later). One you made a choice for stays. Returns the names, A-Z.
+function MobDB.DropSummons(mobs)
+    local list = {}
+    for zone, data in pairs(mobs) do
+        local id = ZoneInstance(zone, data)
+        for name, entry in pairs(data.names or {}) do
+            if not entry.choice and MobDB.IsSummon(id, name) then
+                data.names[name] = nil
+                table.insert(list, name)
+            end
+        end
+    end
+    table.sort(list)
+    return list
+end
+
 function MobDB:OnInitialize()
     MK.db.mobs[""] = nil     -- mobs saved while the zone name was empty (until 2026-12-26); never belonged anywhere
     DropSlurredOnce()
     ResetToAutoOnce()
     MobDB.ToChoices(MK.db.mobs)
+    local summons = MobDB.DropSummons(MK.db.mobs)
+    if #summons > 0 then
+        C_Timer.After(6, function() MK:Print(L["SUMMONS_DROPPED"], #summons, table.concat(summons, ", ")) end)
+    end
     MK:On("MOB_LEARNED", OnLearned)
 end
 
