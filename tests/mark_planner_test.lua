@@ -10,25 +10,25 @@ return function(sim, t)
         return by
     end
 
-    -- Rules only (instance: names secret): the mana user is killed first, then lower level first (dies faster).
-    local melee14 = H.rec("nameplate1", { level = 14 })
+    -- Rules only (instance: names secret): the mana user is killed first, then plate order: the level doesn't count.
+    local melee14 = H.rec("nameplate1", { level = 16 })
     local caster13 = H.rec("nameplate2", { level = 13, power = "MANA" })
     local melee15 = H.rec("nameplate3", { level = 15 })
     local plan = P.Build({ melee14, caster13, melee15 }, nil, { ladder = LADDER })
     local by = icons(plan)
     t.eq(by.nameplate2, 8, "caster gets skull by rules")
-    t.eq(by.nameplate1, 7, "lower-level melee next")
-    t.eq(by.nameplate3, 6, "higher-level melee last")
+    t.eq(by.nameplate1, 7, "then the first melee, although its level is higher")
+    t.eq(by.nameplate3, 6, "the other one last")
     t.eq(table.concat(plan.killOrder, ","), "nameplate2,nameplate1,nameplate3", "kill order follows priority")
 
-    -- Shift-hover order beats level and plate order among equal priority: the first hovered keeps skull.
+    -- Selecting mobs (Shift-hover, pick key) says which ones, never in what order (user, 2026-12-27).
     melee15.pick, melee14.pick = 1, 2
     by = icons(P.Build({ melee14, melee15 }, nil, { ladder = LADDER }))
-    t.eq(by.nameplate3, 8, "first hovered keeps skull (although higher level)")
-    t.eq(by.nameplate1, 7, "second hovered gets cross")
+    t.eq(by.nameplate1, 8, "the one hovered later keeps skull")
+    t.eq(by.nameplate3, 7, "the first hovered gets cross")
     caster13.pick = 3
     by = icons(P.Build({ melee14, caster13, melee15 }, nil, { ladder = LADDER }))
-    t.eq(by.nameplate2, 8, "higher priority still takes skull, whatever the hover order")
+    t.eq(by.nameplate2, 8, "the caster too, hovered last")
     melee14.pick, melee15.pick, caster13.pick = nil, nil, nil
 
     -- Your entry for a name beats the rules, however the name is known; an entry on auto (no prio) changes nothing.
@@ -48,7 +48,15 @@ return function(sim, t)
     zone.names["Taragaman"] = { type = "TANK" }
     plan = P.Build({ known("learnedName", "Taragaman"), caster13 }, zone, { ladder = LADDER })
     t.eq(icons(plan).nameplate2, 8, "on auto the rules decide")
-    t.eq(plan.entries[2].prio, 4, "elite melee")
+    t.eq(plan.entries[2].prio, 5, "in the middle")
+    t.ok(not plan.entries[2].yours, "not your number")
+    -- 1-4 before the mobs on auto, 5 with them, 6-9 after them.
+    for prio, icon in pairs({ [4] = 8, [5] = 7, [6] = 7 }) do
+        zone.names["Taragaman"] = { type = "TANK", prio = prio }
+        t.eq(icons(P.Build({ known("learnedName", "Taragaman"), caster13 }, zone, { ladder = LADDER })).nameplate4, icon, "your " .. prio .. " against a caster on auto")
+    end
+    zone.names["Taragaman"] = { type = "TANK", prio = 6 }
+    t.eq(icons(P.Build({ known("learnedName", "Taragaman"), melee15 }, zone, { ladder = LADDER })).nameplate4, 7, "your 6 after a melee mob on auto")
 
     -- IGNORE, fixed icon, reserved icon.
     zone = { names = { A = { type = "IGNORE" }, B = { type = "TANK", prio = 5, icon = 5 } } }

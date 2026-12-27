@@ -155,7 +155,7 @@ local function IconOptions()
     return opts
 end
 
--- "auto (2)", "auto" when the data can't tell, or your own number.
+-- "auto", "auto (1)" for a boss, or your own number.
 local function PrioLabel(zone, name, entry)
     if entry.prio then return tostring(entry.prio) end
     local auto = MK.MobDB.AutoPrio(zone, name)

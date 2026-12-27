@@ -79,22 +79,30 @@ function Rules.SelectCCSlot(authoredClass, creatureType, slots, taughtCC, immune
     return nil
 end
 
--- Mob role x tier -> default kill priority (lower = killed first). Legacy DATA-MODEL curve.
-local ROLE_PRIO = {
-    HEALER = { normal = 2, elite = 1, rare = 1, boss = 1 },
-    CASTER = { normal = 3, elite = 2, rare = 2, boss = 1 },
-    WHIRL  = { normal = 4, elite = 3, rare = 2, boss = 1 },   -- melee that strikes everyone around it (user, 2026-12-26)
-    MELEE  = { normal = 5, elite = 4, rare = 3, boss = 1 },
-}
 local TIER_BUCKET = {
     normal = "normal", trivial = "normal", minus = "normal",
     elite = "elite",
     rare = "rare", rareelite = "rare",
     worldboss = "boss", boss = "boss",
 }
-function Rules.RoleTierPrio(role, tier)
-    local row = ROLE_PRIO[role] or ROLE_PRIO.MELEE
-    return row[TIER_BUCKET[tier] or "normal"]
+
+-- Kill priorities: 1-9, lower = killed first. A mob on auto sits in the middle (you can put others before or after it), a boss
+-- at the front. Among equals the planner decides by how much a mob hurts for its health (user, 2026-12-27: a role alone says
+-- little: in the recorded runs a melee mob was often the better first kill).
+Rules.AUTO_PRIO, Rules.BOSS_PRIO = 5, 1
+
+-- Which of two mobs the data doesn't know dies first: healers, casters, melee that strikes everyone around it, other melee.
+Rules.ROLE_ORDER = { HEALER = 1, CASTER = 2, WHIRL = 3, MELEE = 4 }
+
+-- Health compared with other mobs of its level when the data doesn't say (Data/MobAbilities.lua, MK.MobHealth).
+function Rules.UsualHealth(tier)
+    return (TIER_BUCKET[tier] or "normal") == "normal" and 1 or 3
+end
+
+-- Bosses, and elite healers: no crowd control unless the tank marks run out.
+function Rules.NoFirstCC(role, tier)
+    local bucket = TIER_BUCKET[tier] or "normal"
+    return bucket == "boss" or (role == "HEALER" and bucket ~= "normal")
 end
 
 -- How much a mob warrants a scarce CC slot (legacy CC_WORTH curve); 70+ = auto-CC candidate.

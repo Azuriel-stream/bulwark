@@ -116,7 +116,7 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Mark planned pack:** marks the planned pack (faint icons above the nameplates show the plan).
 - **Next skull on target** and **next free icon on target:** in-combat overrides on your target.
 - **Clear all marks:** follow marks come back on.
-- **Pick mob under the mouse:** adds the mob under your mouse to the pack selection (like Shift-hover) and learns its real
+- **Pick mob under the mouse:** adds the mob under your mouse to the pack selection (like Shift-hover; the order doesn't matter) and learns its real
   name in dungeons, without changing your target. Made for Shift + mouse wheel: sweep over the pack and scroll one notch on
   each mob. It sets your focus to that mob. Out of combat only.
 - **Post briefing:** posts the briefing for the pack in view (see Briefing below).
@@ -124,16 +124,20 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Team page:** the kill order (top first), each mark's role (Tank, CC or Follow) and player; Announce posts it,
   naming the marked mobs (`Kill order: {skull} Searing Blade Cultist > {cross} Searing Blade Enforcer`). Saved per
   character.
-- **Default priorities:** healers (mobs that heal others) first, then bosses, then casters, then melee that strikes everyone
-  around it (Whirlwind, Trample, Bladestorm), then other melee. Change any of them on the Mobs page.
-- **Equal priorities:** a healer, then a boss, then the most dangerous mob: the damage of its casts (cleaves count for the
-  extra players they hit) plus how hard it swings, before armour. Your own priorities and your Shift-hover order always
-  come first. `/bwk mark plan` shows the danger number and why a mob is marked early.
+- **Kill order:** the mob that hurts your group most for the health it takes to kill it dies first, melee or caster. Danger is what
+  its casts do in a 20-second fight (a cast you can kick counts half, a cleave counts for the extra players it hits) plus how
+  hard it swings. Healers get a bonus, because they keep the others alive. Mobs that die in seconds come last, so they don't
+  waste a mark. The mob's level doesn't matter.
+- **Bosses** come first, mobs that heal them before that.
+- **Mobs without data** (open world, some Forever dungeons, or a mob Bulwark can't tell yet): they rate like the average of the
+  pack, and among them healers come first, then casters (mana), then melee.
+- **Your own numbers** on the Mobs page beat all of this: 1 to 4 die before the mobs on auto, 6 to 9 after them.
+  `/bwk mark plan` shows each mob's danger and health (x3 = an ordinary elite) and why it's marked early.
 - **Crowd control first:** a CC mark with a player in the group is used in every pack of two or more, before the tank marks
   are handed out: on a mob you set to CC, else one with a cast no kick stops, else the most dangerous one that player can
-  control. Mobs that must die first (priority 1, or the first one you Shift-hovered) get a tank mark instead, unless the
-  tank marks run out. Never on bosses, rares or (unless you set them to CC) non-elite mobs while tank marks are free. Don't
-  want it for a pack? Switch the CC mark off in the HUD.
+  control. Elite healers and mobs you put at priority 1 get a tank mark instead, unless the tank marks run out. Never on
+  bosses, rares or (unless you set them to CC) non-elite mobs while tank marks are free. Don't want it for a pack? Switch
+  the CC mark off in the HUD.
 - **How Bulwark knows which mob is which:** inside dungeons the game hides mob names from addons, so Bulwark works in two steps.
   1. **Before you target a mob: an estimate.** Bulwark sees the mob's body, level, elite or not, and mana or rage. In dungeons
      and raids it has data for (classic ones, Ruins of Lordaeron, Blackmaw Hold), that is often enough: only one mob there looks

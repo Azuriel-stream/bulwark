@@ -16,12 +16,26 @@ return function(_, t)
     t.eq(P("1;dmg;1500;hp;0;0;AK;30").damage, 0, "unknown = 0")
     t.ok(P("1;cc;0;tmpl;0;0;M").mindControl and not P("1;cc;0;tmpl;0;0;F").mindControl, "mind control flag")
 
-    -- 2. Danger: each fighting cast once.
+    -- 2. Danger: each fighting cast as often as in 20 s, once to twice; kickable ones half.
     t.eq(A.Danger({ "1;dmg;0;combat;0;0;;;100", "1;dmg;0;hp;0;0;;30;100", "2;dmg;0;list;0;0;;;50", "3;dmg;0;death;0;0;;;900", "4;cc;0;list;0;0;" }), 150,
         "once per spell, not on death")
+    local function one(s) return A.Danger({ s }) end
+    t.eq(one("1;dmg;0;combat;8;12;;;100"), 200, "every 10 s: twice")
+    t.eq(one("1;dmg;0;combat;12;20;;;100"), 125, "every 16 s: 1.25 times")
+    t.eq(one("1;dmg;0;combat;2;3;;;100"), 200, "spammed: twice at most")
+    t.eq(one("1;dmg;0;combat;50;70;;;100"), 100, "rare: still once")
+    t.eq(one("1;dmg;3000;combat;8;12;;;100"), 100, "you can kick it: half")
+    t.eq(one("1;dmg;3000;combat;8;12;N;;100"), 200, "a kick doesn't stop it: in full")
+    t.eq(A.Danger({ immune = "logs", "1;dmg;3000;combat;8;12;;;100" }), 200, "nor on an immune mob")
     t.eq(A.Danger(nil), 0, "no data")
     local data = MK.MobAbilities[STRAT]
     t.ok(A.Danger(data["Crimson Battle Mage"]) > 2 * A.Danger(data["Thuzadin Shadowcaster"]), "Battle Mage far above the Shadowcaster")
+
+    -- 2a. Health by name, as logged.
+    t.ok(A.HealthOf("Crimson Priest", STRAT) == 3 and A.HealthOf("Venom Belcher", STRAT) == 5 and A.HealthOf("Mindless Undead", STRAT) == 0.4, "Stratholme")
+    t.ok(A.HealthOf("Blackmaw Champion", 2974) == 4 and A.HealthOf("Blackmaw Devotee", 2974) == 0.7, "Blackmaw Hold: from the creature cache")
+    for map, mobs in pairs(MK.MobHealth) do for name, h in pairs(mobs) do t.ok(h > 0, "health above 0: " .. map .. " " .. name) end end
+    t.ok(A.HealthOf("Nobody", STRAT) == nil and A.HealthOf("Crimson Priest", nil) == nil, "unknown")
 
     -- 2b. Spell damage at the mob's level, checked against recorded hits (Ruins of Lordaeron, Blackmaw Hold, Stratholme).
     local function near(map, mob, id, low, high)
@@ -39,7 +53,7 @@ return function(_, t)
     -- 2c. Danger only from this instance's data: a Spider elsewhere casts, the ones in Ruins of Lordaeron don't.
     local _, _, spiderAt = A.Find("Spider", 2999)
     t.ok(spiderAt and spiderAt ~= 2999, "Spider has casts only in another instance")
-    t.eq(A.DangerOf("Spider", 2999), MK.MobMelee[2999]["Spider"] * 4, "its melee only")
+    t.eq(A.DangerOf("Spider", 2999), MK.MobMelee[2999]["Spider"] * 8, "its melee only")
     t.eq(A.DangerOf("Spider", nil), 0, "outside an instance: unknown")
 
     -- 3. Best effort: the most dangerous cast of the whole pack first, whatever the mob order.
@@ -58,7 +72,7 @@ return function(_, t)
     B.Assign(mobs, { tank })
     t.eq(mobs[1].covers[1], "Big Blast", "the tank watches the one that hurts most")
 
-    -- 5. Kill order: damage breaks ties only. Priority and your Shift-hover order come first, then damage, then level.
+    -- 5. Kill order: your priority, then damage for its health; never the level or the hover order.
     local danger = {}
     local function plan(recs, mobsDB)
         local out = Planner.Build(recs, mobsDB, { ladder = { 8, 7, 6 }, ccSlots = {}, danger = function(rec) return danger[rec.token] or 0 end })
@@ -67,13 +81,15 @@ return function(_, t)
     local weak = H.rec("nameplate1", { name = "Weak", power = "MANA", level = 57 })
     local strong = H.rec("nameplate2", { name = "Strong", power = "MANA", level = 60 })
     local melee = H.rec("nameplate3", { name = "Melee", level = 55 })
-    t.eq(plan({ weak, strong, melee }), "nameplate1 nameplate2 nameplate3", "no damage known: lower level first, as before")
+    t.eq(plan({ weak, strong, melee }), "nameplate1 nameplate2 nameplate3", "no damage known: casters first, then plate order")
+    weak.level, strong.level = 60, 57
+    t.eq(plan({ weak, strong, melee }), "nameplate1 nameplate2 nameplate3", "whatever their level")
     danger = { nameplate1 = 1000, nameplate2 = 4000, nameplate3 = 9000 }
-    t.eq(plan({ weak, strong, melee }), "nameplate2 nameplate1 nameplate3", "equal priority: the dangerous one first; a melee mob keeps its place")
+    t.eq(plan({ weak, strong, melee }), "nameplate3 nameplate2 nameplate1", "the most dangerous first, also a melee mob")
     t.eq(plan({ weak, strong }, { names = { Weak = { type = "TANK", prio = 1 }, Strong = { type = "TANK", prio = 2 } } }),
         "nameplate1 nameplate2", "your priority wins")
     weak.pick, strong.pick = 1, 2
-    t.eq(plan({ weak, strong }), "nameplate1 nameplate2", "your Shift-hover order wins")
+    t.eq(plan({ weak, strong }), "nameplate2 nameplate1", "the hover order doesn't count")
     t.eq(#sim.errors, 0, "no Lua errors")
 
     -- 6. The real plan asks the data by name (Stratholme, both elite casters).
@@ -90,6 +106,6 @@ return function(_, t)
     s2:Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
     s2:Advance(1)
     MK2.Planner:Rebuild()
-    t.eq(table.concat(MK2.Planner.plan.killOrder, " "), "nameplate2 nameplate1", "Battle Mage before the lower-level Shadowcaster")
+    t.eq(table.concat(MK2.Planner.plan.killOrder, " "), "nameplate2 nameplate1", "Battle Mage before the Shadowcaster")
     t.eq(#s2.errors, 0, "no Lua errors in the real plan")
 end

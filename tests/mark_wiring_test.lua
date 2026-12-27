@@ -30,13 +30,13 @@ return function(_, t)
     sim:Advance(1)
     t.eq(pack:GetAttribute("macrotext"), "/click BWK_Mark1", "only the selected mob is planned")
     t.eq(env.BWK_Mark1:GetAttribute("unit"), "nameplate3", "selected mob")
-    -- Hover a second trogg (lower level): the first hovered keeps skull, the new one gets cross.
+    -- Hover a second trogg: both are planned, in Bulwark's order (not the order you hovered them in).
     sim.units.mouseover = sim.units.nameplate1
     sim:Fire("UPDATE_MOUSEOVER_UNIT")
     sim:Advance(1)
-    t.eq(env.BWK_Mark1:GetAttribute("unit"), "nameplate3", "first hovered trogg keeps skull")
-    t.eq(env.BWK_Mark1:GetAttribute("marker"), 8, "still skull")
-    t.eq(env.BWK_Mark2:GetAttribute("unit"), "nameplate1", "second hovered trogg next")
+    t.eq(env.BWK_Mark1:GetAttribute("unit"), "nameplate1", "the first trogg gets skull, though hovered second")
+    t.eq(env.BWK_Mark1:GetAttribute("marker"), 8, "skull")
+    t.eq(env.BWK_Mark2:GetAttribute("unit"), "nameplate3", "the other one next")
     t.eq(env.BWK_Mark2:GetAttribute("marker"), 7, "gets cross")
     env.Bulwark.Marking.Plates:ClearSelection(true)
     sim.shift = false

@@ -2,9 +2,9 @@ local ADDON_NAME, NS = ...
 local MK = NS.Marking
 
 -- Pack planner: decides which icon each visible mob gets, out of combat. Port of legacy DecidePull
--- (Core/TankMark_Pull.lua v0.32): fixed icons, then the kill ladder by priority, then CC on the leftovers.
+-- (Core/TankMark_Pull.lua v0.32): fixed icons, CC, then the kill ladder.
 -- What's known about a mob: its real name (readable in the open world, learned from the game in instances) > the only name its
--- body can have here > what its pack says (Packs.lua) > power type x tier. Your entry for that name comes first (MobDB.lua).
+-- body can have here > what its pack says (Packs.lua) > power type. Your entry for that name comes first (MobDB.lua).
 local Planner = MK:RegisterModule("Planner")
 local Rules, Utils = MK.Rules, MK.Utils
 
@@ -24,20 +24,44 @@ function Planner.Knowledge(rec, zoneMobs)
 end
 
 -- Which mobs a CC mark is kept for, before the tank marks are handed out (user, 2026-12-27: in the combat logs one mob
--- controlled to the end saves more damage than any kill order). Not for a mob that must die first (priority 1: healers,
--- bosses, your own 1s; or the first one you Shift-hovered) unless the tank marks run out before it, nor one that's dead in
--- seconds (not elite).
-local function KeepForCC(c, firstPick)
+-- controlled to the end saves more damage than any kill order). Not for bosses, elite healers and your own 1s unless the tank
+-- marks run out before them, nor one that's dead in seconds (not elite).
+local function KeepForCC(c)
     if c.icon or c.none or not Rules.CCTierEligible(c.rec.tier) then return false end
     if c.authoredCC then return true end
-    if not Rules.IsElite(c.rec.tier) or c.rec == firstPick then return false end
+    if not Rules.IsElite(c.rec.tier) then return false end
     return c.noTankMark or not c.urgent
+end
+
+-- Sets c.threat (damage it saves the group to kill this mob now, for the health that takes) and c.small (dead in seconds) on
+-- every mob of a pack. From the recorded runs (kb/addons/Bulwark.md, 2026-12-27): this order costs the group far less than
+-- "healers and casters first".
+local HEALER_BONUS = 0.1     -- a healer also prolongs the others: worth a tenth of their danger (enemy heals landed for 50-110 health a
+                             -- second against 1,300 damage; a bigger bonus cost more than it saved)
+local ELITE_HEALTH = 3       -- an ordinary elite; tougher mobs in the pack don't make ordinary elites "small"
+function Planner.Rate(pack)
+    local total, sum, n, toughest = 0, 0, 0, 0
+    for _, c in ipairs(pack) do
+        if c.known then total = total + c.danger end
+        if c.rec.tier ~= "boss" then toughest = math.max(toughest, c.health) end
+    end
+    for _, c in ipairs(pack) do
+        c.small = c.role ~= "HEALER" and c.rec.tier ~= "boss" and c.health < math.min(toughest, ELITE_HEALTH) / 2
+        if c.known and not c.small and c.rec.tier ~= "boss" then sum, n = sum + c.danger / c.health, n + 1 end
+    end
+    local average = n > 0 and sum / n or 0
+    for _, c in ipairs(pack) do
+        c.threat = c.known and c.danger / c.health or average
+        if c.role == "HEALER" then c.threat = c.threat + HEALER_BONUS * (total - (c.known and c.danger or 0)) / c.health end
+    end
 end
 
 -- recs: plate records; zoneMobs: { names } or nil
 -- ctx: { ladder = {icons in kill order}, ccSlots = {...}, reserved = {[icon] = true},
---        danger = function(rec) -> number, role = function(rec) -> role, unkickable = function(rec, role) -> boolean } (the last three optional)
--- danger: how much the mob's casts and swings hurt (Abilities.DangerOf), to break ties; 0 = unknown. role: Abilities.Role.
+--        danger = function(rec) -> number, known; health = function(rec) -> number or nil; role = function(rec) -> role;
+--        unkickable = function(rec, role) -> boolean } (these four optional)
+-- danger: how much the mob's casts and swings hurt, and whether the data can compare it (Abilities.DangerOf). health: against
+-- other mobs of its level (Abilities.HealthOf). role: Abilities.Role.
 -- choices: { [rec] = icon, or false for no mark }: set by hand for this pack (PackList.lua), before everything else.
 -- unkickable: it has a cast no kick stops (Abilities.Unkickable): first choice for a free CC mark.
 -- returns { entries = { {rec, icon, reason, role, prio, source} } in icon-assignment order,
@@ -59,15 +83,22 @@ function Planner.Build(recs, zoneMobs, ctx)
         if not (k and k.type == "IGNORE") then
             local role = (k and k.role) or (ctx.role and ctx.role(rec)) or Rules.RoleFromPower(rec.power)
             local guess = rec.guess
+            local yours = k and tonumber(k.prio) or nil
+            local danger, known = 0, false
+            if ctx.danger then
+                danger, known = ctx.danger(rec)
+                if known == nil then known = danger > 0 end
+            end
             table.insert(pack, {
-                rec = rec, role = role, source = source,
-                prio = k and tonumber(k.prio) or Rules.RoleTierPrio(role, rec.tier),   -- yours, else auto
+                rec = rec, role = role, source = source, yours = yours ~= nil,
+                prio = yours or (rec.tier == "boss" and Rules.BOSS_PRIO) or Rules.AUTO_PRIO,
                 ctype = rec.ctype or (guess and guess.ctype) or nil,
                 immune = guess and guess.immune or rec.immune,
                 fixed = k and tonumber(k.icon),
                 authoredCC = (k and k.type == "CC") or false,
                 authoredClass = k and k.class,
-                danger = ctx.danger and ctx.danger(rec) or 0,
+                danger = danger, known = known,
+                health = ctx.health and ctx.health(rec) or Rules.UsualHealth(rec.tier),
                 unkickable = ctx.unkickable and ctx.unkickable(rec, role) or false,
             })
         end
@@ -77,35 +108,39 @@ function Planner.Build(recs, zoneMobs, ctx)
     local function assign(c, icon, reason)
         c.icon, c.reason = icon, reason
         used[icon] = true
-        table.insert(entries, { rec = c.rec, icon = icon, reason = reason, role = c.role, prio = c.prio,
-                                source = c.source, danger = c.danger, unkickable = c.unkickable })
+        table.insert(entries, { rec = c.rec, icon = icon, reason = reason, role = c.role, prio = c.prio, yours = c.yours,
+                                source = c.source, danger = c.danger, health = c.health, known = c.known, unkickable = c.unkickable })
     end
 
-    -- Healer adds die before the boss (user, 2026-12-26). Elite ones share its priority 1 (tie-break below); a non-elite healer
-    -- nobody tuned (2 by default) moves up to the boss's priority, only for this order: its saved priority stays.
+    -- Healer adds die before the boss (user, 2026-12-26): unless you gave them a number, they share the boss's.
     local bossPrio
     for _, c in ipairs(pack) do
-        c.add = c.role == "HEALER" and c.rec.tier ~= "boss"
         if c.rec.tier == "boss" then bossPrio = math.min(bossPrio or c.prio, c.prio) end
     end
     for _, c in ipairs(pack) do
-        c.urgent = c.prio <= 1     -- must die first (CC below); a healer you put later isn't
-        c.order = c.prio
-        if bossPrio and c.add and c.prio == Rules.RoleTierPrio("HEALER", c.rec.tier) then c.order = math.min(c.prio, bossPrio) end
+        c.urgent = c.yours and c.prio <= 1 or (not c.yours and Rules.NoFirstCC(c.role, c.rec.tier))     -- CC below
+        c.order, c.lead = c.prio, 2
+        if c.rec.tier == "boss" then
+            c.lead = 1
+        elseif bossPrio and c.role == "HEALER" then
+            if not c.yours then c.order = math.min(c.prio, bossPrio) end
+            c.lead = 0
+        end
     end
+    Planner.Rate(pack)
 
-    -- Kill-first order: priority, then the Shift-hover order (so an equal mob hovered later never takes the
-    -- skull), else a healer, else a boss, else the one whose casts and swings hurt the group most (user, 2026-12-26: a Crimson Battle Mage does ten times the damage of
-    -- a Thuzadin Shadowcaster, both casters), else lower level (dies faster), then the order the plates appeared (deterministic).
+    -- Kill-first order: priority (yours, else auto; a boss first, its healer adds before it), then the mobs that die in seconds
+    -- last (they'd waste a mark), then who hurts the group most for the health it takes to kill it. Mobs the data can't
+    -- compare rate like the pack's average, so among them the role decides: healer, caster, melee. Then the order the plates
+    -- appeared (deterministic). Neither the level nor the order you selected them in counts (user, 2026-12-27).
     table.sort(pack, function(a, b)
         if a.order ~= b.order then return a.order < b.order end
-        local pa, pb = tonumber(a.rec.pick), tonumber(b.rec.pick)
-        if pa and pb and pa ~= pb then return pa < pb end
-        if a.add ~= b.add then return a.add end
-        local ba, bb = a.rec.tier == "boss", b.rec.tier == "boss"
-        if ba ~= bb then return ba end
+        if a.lead ~= b.lead then return a.lead < b.lead end
+        if a.small ~= b.small then return b.small end
+        if a.threat ~= b.threat then return a.threat > b.threat end
+        local ra, rb = Rules.ROLE_ORDER[a.role] or 4, Rules.ROLE_ORDER[b.role] or 4
+        if ra ~= rb then return ra < rb end
         if a.danger ~= b.danger then return a.danger > b.danger end
-        if a.rec.level ~= b.rec.level then return a.rec.level < b.rec.level end
         return a.rec.seq < b.rec.seq
     end)
 
@@ -132,11 +167,11 @@ function Planner.Build(recs, zoneMobs, ctx)
     end
 
     -- CC marks: mobs you taught as CC, then those with a cast no kick stops (user, 2026-12-26), then the most dangerous; if
-    -- nothing says how dangerous they are, a caster, then the last one in the kill order. A mob that should die first but gets
-    -- no tank mark (a second healer with only skull in use) comes before the merely dangerous.
+    -- nothing says how dangerous they are, a caster, then the last one in the kill order. One you put at 1 that gets no tank
+    -- mark comes before the merely dangerous (a healer doesn't: controlling the most dangerous saves more, recorded pulls).
     local function AssignCC(cands, limit)
         for i, c in ipairs(cands) do
-            c.ccRank = (c.authoredCC and 4 or 0) + (c.unkickable and 2 or 0) + (c.urgent and 1 or 0)
+            c.ccRank = (c.authoredCC and 4 or 0) + (c.unkickable and 2 or 0) + (c.yours and c.urgent and 1 or 0)
             c.ccPos = i
         end
         table.sort(cands, function(a, b)
@@ -161,13 +196,11 @@ function Planner.Build(recs, zoneMobs, ctx)
 
     -- 1. CC first, also in a pack the tank marks could cover. One mob always stays to be killed.
     if hasCC then
-        local firstPick, keep, free, tankMarks = nil, {}, 0, 0
+        local keep, free, tankMarks = {}, 0, 0
         for _, icon in ipairs(ctx.ladder) do
             if not used[icon] then tankMarks = tankMarks + 1 end
         end
         for _, c in ipairs(pack) do
-            local pick = tonumber(c.rec.pick)
-            if pick and (not firstPick or pick < firstPick.pick) then firstPick = c.rec end
             if c.reason ~= "cc" and not c.none then free = free + 1 end
             if not c.icon and not c.none and not c.authoredCC then
                 c.noTankMark = tankMarks <= 0
@@ -175,7 +208,7 @@ function Planner.Build(recs, zoneMobs, ctx)
             end
         end
         for _, c in ipairs(pack) do
-            if KeepForCC(c, firstPick) then table.insert(keep, c) end
+            if KeepForCC(c) then table.insert(keep, c) end
         end
         AssignCC(keep, free - 1)
     end
@@ -345,7 +378,12 @@ function Planner:Rebuild()
         -- By name (readable, learned, or the only one in the data), else by what the pack says (Packs.lua), else by power type.
         danger = function(rec)
             local name = MK.Learn.NameOf(rec)
-            return not name and rec.guess and rec.guess.danger or MK.Abilities.DangerOf(name, id)
+            if not name and rec.guess then return rec.guess.danger, rec.guess.known == true end
+            return MK.Abilities.DangerOf(name, id)
+        end,
+        health = function(rec)
+            local name = MK.Learn.NameOf(rec)
+            return not name and rec.guess and rec.guess.health or MK.Abilities.HealthOf(name, id)
         end,
         role = function(rec)
             local name, power = MK.Learn.NameOf(rec), Rules.RoleFromPower(rec.power)
@@ -390,8 +428,8 @@ function Planner:Report()
     for _, e in ipairs(plan.entries) do table.insert(sorted, e) end
     table.sort(sorted, function(a, b) return a.icon > b.icon end)
     for _, e in ipairs(sorted) do
-        local detail = string.format("%s (%s, prio %d, %s, %s)", Planner.Describe(e), e.reason, e.prio, e.source,
-            Planner.TypeText(e.rec))
+        local detail = string.format("%s (%s, %s, %s, %s)", Planner.Describe(e), e.reason,
+            e.yours and "prio " .. e.prio or "auto", e.source, Planner.TypeText(e.rec))
         detail = detail .. (rawget(L, "PLAN_WHY_" .. tostring(e.role)) or "")
         if e.unkickable then detail = detail .. L["PLAN_WHY_UNKICKABLE"] end
         local guess = not MK.Learn.NameOf(e.rec) and e.rec.guess
@@ -400,7 +438,11 @@ function Planner:Report()
         elseif guess and guess.role then
             detail = detail .. string.format(L["PLAN_GUESS_ROLE"], math.floor(guess.roleSure * 100))
         end
-        if (e.danger or 0) > 0 then detail = detail .. string.format(L["PLAN_DANGER"], e.danger) end
+        if e.known then
+            detail = detail .. string.format(L["PLAN_DANGER"], e.danger, e.health)
+        else
+            detail = detail .. L["PLAN_NO_DATA"]
+        end
         print(string.format(L["PLAN_LINE"], Utils.IconText(e.icon), detail))
     end
     -- Every other plate and why it has no icon (players left out: noise).

@@ -103,9 +103,9 @@ return function(_, t)
     Learned(sim, "nameplate1", "Some New Skeleton")
     t.eq(MK.Plates.records.nameplate1.tier, "elite", "an unknown name isn't the body's boss")
     t.ok(zone.names["Some New Skeleton"], "listed")
-    t.eq(Prio(MK, "nameplate1"), 2, "caster default, not the boss's priority")
+    t.eq(Prio(MK, "nameplate1"), 5, "on auto, not the boss's priority")
     Learned(sim, "nameplate2", "Bone Mage")
-    t.eq(Prio(MK, "nameplate2"), 2, "nor is a trash mob the data knows")
+    t.eq(Prio(MK, "nameplate2"), 5, "nor is a trash mob the data knows")
     Learned(sim, "nameplate3", "Vectus")
     t.eq(Prio(MK, "nameplate3"), 1, "the boss himself")
     local unsure = { learnedName = "Vectush", learnedUnsure = true, unitTier = "elite", power = "MANA", level = 60, model = 125947 }
@@ -120,7 +120,7 @@ return function(_, t)
     MK.MobDB.RememberInstance()
     t.eq(MK.db.mobs["The Cave"].instanceID, 2974, "Forever dungeon remembered")
     MK.Plates.instanceID = nil
-    t.eq(MK.MobDB.AutoPrio("The Cave", "Blackmaw Druid"), 1, "and its healer known from anywhere")
+    t.eq(MK.MobDB.AutoPrio("The Cave", "Varrox Bleakhoof"), 1, "and its boss known from anywhere")
     MK.Plates.instanceID = 99999
     MK:GetZoneMobs("The Cave").instanceID = nil
     MK.MobDB.RememberInstance()

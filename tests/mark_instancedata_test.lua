@@ -71,8 +71,8 @@ return function(_, t)
     t.eq(Rules.SelectCCSlot(nil, "Elemental", slots, false, nil), nil, "no sheep on an elemental")
     t.eq(Rules.SelectCCSlot("MAGE", nil, slots, true, "P"), nil, "taught CC still respects immunity")
 
-    -- In the sim: kill ladder = skull only, moon = Lumen's sheep. The second shaman is a leftover caster (CC worth 70);
-    -- its type comes from the data, so the sheep is legal.
+    -- In the sim: kill ladder = skull only, moon = Lumen's sheep. The mobs' types come from the
+    -- data, so the sheep is legal.
     local rows = sim.env.BulwarkCharDB.marking.setup.rows
     for i = 2, 8 do rows[i].role = "OFF" end
     rows[4].role, rows[4].player = "CC", "Lumen Brightwater"
@@ -84,16 +84,16 @@ return function(_, t)
     t.eq(recs.nameplate1.ctypeSource, "data", "source recorded")
     t.eq(MK.MobDB:Label(recs.nameplate1), "Ragefire Shaman", "label uses the data name")
     local by = plannedIcons(MK)
-    t.eq(by.nameplate2, 8, "lower-level shaman killed first")
-    t.eq(by.nameplate1, 5, "second shaman sheeped")
-    t.eq(by.nameplate3, nil, "trogg (melee) overflows")
+    t.eq(by.nameplate1, 8, "the first shaman is killed, although its level is higher")
+    t.eq(by.nameplate3, 5, "the trogg hits hardest: sheeped (its type comes from the data too)")
+    t.eq(by.nameplate2, nil, "the second shaman overflows")
     local reported = false
     sim:Slash("/bwk mark plan")
     for _, line in ipairs(sim.output) do if line:find("Humanoid (data)", 1, true) then reported = true end end
     t.ok(reported, "/bwk mark plan shows the data type")
     local overflowLine = false
     for _, line in ipairs(sim.output) do
-        if line:find("no icon: Ragefire Trogg (out of icons", 1, true) then overflowLine = true end
+        if line:find("no icon: Ragefire Shaman (out of icons", 1, true) then overflowLine = true end
     end
     t.ok(overflowLine, "/bwk mark plan names the mob without an icon and why")
 
@@ -126,8 +126,8 @@ return function(_, t)
     t.eq(recs.nameplate3.tier, "boss", "boss tier from the data")
     t.eq(recs.nameplate1.tier, "elite", "shaman on the same body stays elite")
     by = plannedIcons(MK)
-    t.eq(by.nameplate2, 8, "first shaman (a healer, lower level) skull, before the boss")
-    t.eq(by.nameplate1, 5, "the other shaman sheeped")
+    t.eq(by.nameplate1, 8, "a shaman (a healer) has skull, before the boss")
+    t.eq(by.nameplate2, 5, "the other shaman sheeped")
     t.eq(by.nameplate3, nil, "only one tank mark: none left for the boss")
     -- With the shamans gone the boss has the skull.
     local shamans = { sim.units.nameplate1, sim.units.nameplate2 }
@@ -136,7 +136,7 @@ return function(_, t)
     t.eq(plannedIcons(MK).nameplate3, 8, "boss skull without healer adds")
     sim:Slash("/bwk mark plan")
     local bossLine = false
-    for _, line in ipairs(sim.output) do if line:find("Oggleflint (kill, prio 1", 1, true) and line:find("boss (data)", 1, true) then bossLine = true end end
+    for _, line in ipairs(sim.output) do if line:find("Oggleflint (kill, auto", 1, true) and line:find("boss (data)", 1, true) then bossLine = true end end
     t.ok(bossLine, "/bwk mark plan shows the data boss")
     -- Jergosh (HD orc body shared with trash casters): boss, never CC'd.
     sim.units.nameplate3 = { guid = "Creature-0-1-0-1-11518-3", friendly = false, level = 16, tier = "elite",

@@ -20,7 +20,9 @@ return function(_, t)
             ["Net Thrower"] = { cls = 1, rank = 1, "6;cc;500;range;0;0;N" },
             ["Immune Caster"] = { cls = 8, rank = 1, immune = "logs", "5;dmg;3000;range;0;0;" },
         }
-        MK.MobMelee[TEST] = { ["Whirler"] = 100, ["Brute"] = 300, ["Kickable"] = 50 }
+        MK.MobMelee[TEST] = { ["Whirler"] = 100, ["Brute"] = 300, ["Kickable"] = 50, ["Tough Brute"] = 300, ["Runt"] = 100, ["Healing Runt"] = 10 }
+        MK.MobHealth[TEST] = { ["Whirler"] = 3, ["Brute"] = 3, ["Kickable"] = 3, ["Tough Brute"] = 6, ["Runt"] = 0.3, ["Healing Runt"] = 1 }
+        MK.MobAbilities[TEST]["Healing Runt"] = { cls = 8, rank = 0, "1;heal;2000;allyhp;0;0;KO" }
     end
     local sim = t.fresh(function(s) H.install(s) end)
     local MK = sim.env.Bulwark.Marking
@@ -43,15 +45,18 @@ return function(_, t)
     end
     t.eq(A.Role("Crimson Battle Mage", STRAT, "CASTER"), "CASTER", "Battle Mage: caster")
     t.eq(A.Role("Plague Ghoul", STRAT, "MELEE"), "MELEE", "a frontal cleave isn't all around")
-    t.ok(Rules.RoleTierPrio("HEALER", "elite") == 1 and Rules.RoleTierPrio("CASTER", "elite") == 2
-        and Rules.RoleTierPrio("WHIRL", "elite") == 3 and Rules.RoleTierPrio("MELEE", "elite") == 4, "healer, caster, whirl, melee")
+    local RO = Rules.ROLE_ORDER
+    t.ok(RO.HEALER < RO.CASTER and RO.CASTER < RO.WHIRL and RO.WHIRL < RO.MELEE, "healer, caster, whirl, melee")
+    t.ok(Rules.NoFirstCC("HEALER", "elite") and Rules.NoFirstCC("MELEE", "boss") and not Rules.NoFirstCC("HEALER", "normal")
+        and not Rules.NoFirstCC("CASTER", "elite"), "CC first: not for elite healers and bosses")
     t.contains({ A.Describe(A.ParseSpell("3;dmg;0;combat;0;0;AW")) }, "strikes everyone around it", "said on the Briefing page")
 
-    -- 2. Danger with melee: 10 s of swings at 40 %.
-    t.eq(A.DangerOf("Whirler", TEST), 1400, "casts + melee")
-    t.eq(A.DangerOf("Brute", TEST), 1200, "melee only, no casts in the data")
+    -- 2. Danger with melee: 20 s of swings at 40 %.
+    t.eq(A.DangerOf("Whirler", TEST), 1800, "casts + melee")
+    t.eq(A.DangerOf("Brute", TEST), 2400, "melee only, no casts in the data")
     t.eq(A.DangerOf("Nobody", TEST), 0, "unknown")
     t.eq(A.DangerOf(nil, TEST), 0, "no name")
+    t.ok(select(2, A.DangerOf("Brute", TEST)) and not select(2, A.DangerOf("Medic", TEST)), "known only with its melee")
     local melee = MK.MobMelee[STRAT]
     t.ok(melee["Plague Ghoul"] > melee["Crimson Guardsman"] and melee["Crimson Guardsman"] > melee["Mindless Undead"], "as they hit the tank in the log")
     t.ok(A.DangerOf("Plague Ghoul", STRAT) > A.DangerOf("Crimson Guardsman", STRAT), "Plague Ghoul (cleaves) before the Guardsman")
@@ -71,6 +76,7 @@ return function(_, t)
         o = o or {}
         o.ladder = o.ladder or { 8, 7, 6, 5 }
         o.danger = function(r) return A.DangerOf(r.name, TEST) end
+        o.health = function(r) return A.HealthOf(r.name, TEST) end
         o.role = function(r) return A.Role(r.name, TEST, Rules.RoleFromPower(r.power)) end
         o.unkickable = function(r, ro) return A.Unkickable(r.name, TEST, ro == "CASTER" or ro == "HEALER") end
         return o
@@ -83,29 +89,31 @@ return function(_, t)
         return table.concat(names, " > ")
     end
     local medic, whirler, kick, brute = rec(1, "Medic"), rec(2, "Whirler"), rec(3, "Kickable", { power = "MANA" }), rec(4, "Brute", { level = 10 })
-    t.eq(order({ brute, whirler, kick, medic }), "Medic > Kickable > Whirler > Brute", "healer, caster, whirl, melee")
+    -- threat = danger / health: Brute 2400 / 3, Whirler 1800 / 3, Kickable 400 / 3; Medic (no melee known) their average + the bonus.
+    t.eq(order({ kick, whirler, brute }), "Brute > Whirler > Kickable", "who hurts most dies first, melee or caster")
+    t.eq(order({ kick, whirler, brute, medic }), "Brute > Medic > Whirler > Kickable", "a healer gets a bonus, not the skull by right")
+    t.eq(order({ whirler, rec(6, "Tough Brute"), brute }), "Brute > Whirler > Tough Brute", "the same damage with twice the health: later")
+    t.eq(order({ rec(6, "Runt"), kick, whirler }), "Whirler > Kickable > Runt", "one that dies in seconds comes last")
+    t.eq(order({ rec(6, "Healing Runt"), kick, whirler }), "Whirler > Healing Runt > Kickable", "unless it heals")
+    t.eq(order({ rec(6, "Runt"), rec(7, "Runt", { level = 9 }) }), "Runt > Runt", "only small ones: no one is left out")
+    t.eq(order({ kick, rec(6, "Stranger"), rec(7, "Stranger B", { power = "MANA" }), brute }), "Brute > Stranger B > Stranger > Kickable",
+        "mobs without data: like the average, a caster before a melee mob")
+    MK.MobHealth[TEST]["Rat"], MK.MobMelee[TEST]["Rat"] = 0.01, 5
+    t.eq(order({ rec(6, "Stranger"), rec(7, "Rat"), brute, kick }), "Brute > Stranger > Kickable > Rat", "a rat doesn't spoil the average")
+    t.eq(order({ rec(6, "Stranger"), rec(7, "Stranger B", { power = "MANA" }), medic }), "Medic > Stranger B > Stranger", "no data at all: healer, caster, melee")
     local boss = rec(5, "Big Boss", { tier = "boss" })
     t.eq(order({ boss, medic, kick }), "Medic > Big Boss > Kickable", "a healer add before the boss, other casters after")
     local small = rec(6, "Medic", { tier = "normal" })
-    t.eq(order({ boss, small, kick }), "Medic > Big Boss > Kickable", "also a non-elite one (priority 2)")
-    t.eq(order({ small, rec(7, "Medic") }), "Medic > Medic", "without a boss nothing changes...")
-    t.eq(Planner.Build({ small, rec(7, "Medic") }, nil, ctx()).killOrder[1], "nameplate7", "...the elite healer comes first")
+    t.eq(order({ boss, small, kick }), "Medic > Big Boss > Kickable", "also a non-elite one")
     t.eq(order({ boss, medic }, { names = { Medic = { type = "TANK", prio = 3 } } }), "Big Boss > Medic", "a healer you put later stays later")
     t.eq(order({ boss, small }, { names = { ["Big Boss"] = { type = "TANK", prio = 1 }, Medic = { type = "TANK", prio = 4 } } }), "Big Boss > Medic", "also a non-elite one")
     t.eq(order({ kick, boss }, { names = { Kickable = { type = "TANK", prio = 1 } } }), "Big Boss > Kickable", "same priority: the boss before a caster, although that one is more dangerous")
-    boss.pick, medic.pick = 1, 2
-    t.eq(order({ boss, medic }), "Big Boss > Medic", "your Shift-hover order wins")
-    boss.pick, medic.pick = nil, nil
     t.eq(order({ rec(8, "Medic", { tier = "boss" }), rec(9, "Medic") }), "Medic > Medic", "a boss that heals is still a boss...")
     t.eq(Planner.Build({ rec(8, "Medic", { tier = "boss" }), rec(9, "Medic") }, nil, ctx()).killOrder[1], "nameplate9", "...its healer add dies first")
     local two = { names = { Medic = { type = "TANK", prio = 2 }, Kickable = { type = "TANK", prio = 2 } } }
-    t.eq(order({ kick, medic }, two), "Medic > Kickable", "same priority: the healer, although the other is more dangerous")
+    t.eq(order({ kick, medic }, two), "Medic > Kickable", "same priority: Bulwark decides")
     two.names.Medic.prio = 5
     t.eq(order({ kick, medic }, two), "Kickable > Medic", "your own priority wins")
-    kick.pick, medic.pick = 1, 2
-    two.names.Medic.prio = 2
-    t.eq(order({ kick, medic }, two), "Kickable > Medic", "your Shift-hover order wins")
-    kick.pick, medic.pick = nil, nil
 
     -- 5. The free CC mark.
     local slots = { { mark = 5, class = "MAGE", alive = true } }
@@ -120,7 +128,8 @@ return function(_, t)
     t.eq(sheep({ first, hum(2, "Webber"), kick2 }), "Webber", "also a melee mob with a kick-proof web")
     t.eq(sheep({ first, hum(2, "Whirler"), kick2 }), "Whirler", "otherwise the most dangerous (user, 2026-12-27)")
     t.eq(sheep({ first, bolter, kick2 }, { names = { Kickable = { type = "CC", prio = 2 } } }), "Kickable", "one you taught as CC comes first")
-    t.eq(sheep({ first, hum(2, "Medic", { power = "MANA", level = 20 }), hum(3, "Kickable", { power = "MANA" }) }), "Medic", "a second healer before a kickable caster")
+    t.eq(sheep({ first, hum(2, "Medic", { power = "MANA", level = 20 }), hum(3, "Kickable", { power = "MANA" }) }), "Kickable", "a second healer isn't worth more than the most dangerous")
+    t.eq(sheep({ first, hum(2, "Medic", { power = "MANA" }), rec(3, "Kickable", { power = "MANA" }) }), "Medic", "but it's controlled when the tank marks don't reach it")
     t.eq(sheep({ first, hum(2, "Bolter", { power = "MANA", tier = "rare" }) }), nil, "rares are never CC'd")
     t.eq(#sim.errors, 0, "no Lua errors")
 
@@ -138,8 +147,11 @@ return function(_, t)
     end
     sim:Advance(1)
     MK.Planner:Rebuild()
-    t.eq(table.concat(MK.Planner.plan.killOrder, " "), "nameplate3 nameplate2 nameplate1", "Priest, Battle Mage, Guardsman")
+    t.eq(table.concat(MK.Planner.plan.killOrder, " "), "nameplate2 nameplate3 nameplate1", "Battle Mage, Priest, Guardsman")
+    MK.Plates.records.nameplate1.seq = 0
+    MK.Planner:Rebuild()
+    t.eq(MK.Planner.plan.killOrder[1], "nameplate2", "not by the order the plates appeared")
     sim:Slash("/bwk mark plan")
-    t.contains(sim.output, "Crimson Priest .*heals others, danger ~%d+", "/bwk mark plan says why")
+    t.contains(sim.output, "Crimson Priest %(kill, auto, .*heals others, danger ~%d+, health x3%.0", "/bwk mark plan says why")
     t.eq(#sim.errors, 0, "no Lua errors in the dungeon")
 end

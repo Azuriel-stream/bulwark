@@ -51,8 +51,8 @@ return function(_, t)
     sim:Advance(1)
     MK.Plates.records.nameplate2.learnedName = OFFICER
     MK.Planner:Rebuild()
-    t.eq(MK.Planner.plan.killOrder[1], "nameplate2", "targeting the Officer makes it the skull")
-    t.eq(MK.Planner.plan.entries[1].prio, 1, "a healer's priority")
+    t.eq(MK.Planner.plan.killOrder[1], "nameplate2", "the Officer (a healer) before a mob nobody knows")
+    t.ok(MK.Planner.plan.entries[1].prio == 5 and not MK.Planner.plan.entries[1].yours, "on auto")
     MK.MobDB:SetPrio(e, 6)
     MK.Planner:Rebuild()
     t.eq(MK.Planner.plan.killOrder[1], "nameplate1", "your own number still beats the rules")
@@ -66,9 +66,8 @@ return function(_, t)
 
     ------------------------------------------------------------------ auto on the Mobs page
     local auto = MK2.MobDB.AutoPrio
-    t.eq(auto("Blackrock Depths", OFFICER), 1, "healer")
+    t.eq(auto("Blackrock Depths", OFFICER), nil, "a healer has no fixed place")
     t.eq(auto("Blackrock Depths", "Emperor Dagran Thaurissan"), 1, "boss")
-    t.eq(auto("Blackrock Depths", "Anvilrage Footman"), 4, "elite melee")
     t.eq(auto("Blackrock Depths", "Nobody"), nil, "unknown mob")
     t.eq(auto("Elwynn Forest", "Kobold Miner"), nil, "outside dungeons")
     t.ok(not MK2.MobDB.IsTuned({ type = "TANK", levels = { 1, 2 } }) and MK2.MobDB.IsTuned({ type = "TANK", prio = 4 })
@@ -80,7 +79,7 @@ return function(_, t)
     t.eq(row.levels:GetText(), "52-54", "with its levels")
     t.eq(row.prio:GetLabel(), "6", "your number")
     row.prio:Click("RightButton")
-    t.eq(row.prio:GetLabel(), "auto (1)", "right-click: auto, and what that gives")
+    t.eq(row.prio:GetLabel(), "auto", "right-click: auto")
     row.prio:Click()
     local list = sim2.env.Bulwark_DropdownList
     for _, r in ipairs(list.rows) do if r:IsShown() and r.option.key == 3 then r:Click() break end end

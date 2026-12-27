@@ -84,8 +84,8 @@ local function Summary(rec, instanceID, list, p)
     local A = MK.Abilities
     local power = Rules.RoleFromPower(rec.power)
     local roles, types, best = {}, {}, nil
-    local guess = { danger = 0 }
-    local kickproof = 0
+    local guess = { danger = 0, health = 0 }
+    local kickproof, known = 0, 0
     for name, prob in pairs(p) do
         local row = list[name].row
         if row and row.boss then
@@ -96,7 +96,10 @@ local function Summary(rec, instanceID, list, p)
             if A.Unkickable(name, instanceID, role == "CASTER" or role == "HEALER") then kickproof = kickproof + prob end
         end
         if row then types[row.t] = (types[row.t] or 0) + prob end
-        guess.danger = guess.danger + prob * A.DangerOf(name, instanceID)
+        local danger, sure = A.DangerOf(name, instanceID)
+        guess.danger = guess.danger + prob * danger
+        guess.health = guess.health + prob * (A.HealthOf(name, instanceID) or Rules.UsualHealth(rec.tier))
+        if sure then known = known + prob end
         if not best or prob > p[best] or (prob == p[best] and name < best) then best = name end
     end
     for role, prob in pairs(roles) do
@@ -106,6 +109,7 @@ local function Summary(rec, instanceID, list, p)
         if prob >= Packs.SURE then guess.ctype = Rules.TypeName(t) end
     end
     guess.unkickable = kickproof >= Packs.SURE
+    guess.known = known >= Packs.SURE
     if p[best] >= Packs.SURE and not (list[best].row and list[best].row.boss) then
         guess.name, guess.sure = best, p[best]
         guess.immune = list[best].row and list[best].row.immune or nil
@@ -115,7 +119,8 @@ end
 
 -- recs: the mobs to look at, view: every living hostile mob in view (the evidence). Returns { [rec] = guess }:
 -- { name, sure, immune (only when one name is nearly certain), role, roleSure (when the likely names agree), ctype,
---   danger (average over the likely names), unkickable }. No entry: the name is known, or the data can't say.
+--   danger, health (averages over the likely names), known (the data can compare it), unkickable }.
+-- No entry: the name is known, or the data can't say.
 function Packs.Guess(recs, view, instanceID)
     local guesses, zone = {}, Zone(instanceID)
     if not zone then return guesses end

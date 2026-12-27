@@ -127,29 +127,39 @@ end
 -- Triggers that never fire during the fight (pre-pull buffs, summons before the pull, on death, ...).
 Abilities.OUT_OF_FIGHT = { ooc = true, spawn = true, death = true, home = true, evade = true, kill = true }
 
--- How much a mob's casts can hurt: every damaging one it uses in a fight, once. Only for comparing mobs (Marking: who dies
--- first among equal priorities). 0 = unknown, or it only swings a weapon.
+-- How much a mob hurts the group in a fight of 20 s (about how long mobs lived in the recorded runs), only for comparing mobs
+-- (Marking: who dies first). Each damaging cast it uses in a fight counts as often as its timer says, but once at least and
+-- twice at most (the data's timers promise more casts than the logs show); one without a timer once. A cast a kick stops counts half.
+-- Of the formulas tried on the recorded pulls this one came close to the best and needs no odd numbers (kb/addons/Bulwark.md).
+local FIGHT, MAX_CASTS, KICKED_SHARE = 20, 2, 0.5
 function Abilities.Danger(entry)
     local sum, counted = 0, {}
-    for _, s in ipairs(entry or {}) do
-        local spell = Abilities.ParseSpell(s)
-        if spell and not counted[spell.id] and not Abilities.OUT_OF_FIGHT[spell.trigger] then
+    for _, spell in ipairs(Abilities.Spells(entry)) do
+        if spell.damage > 0 and not counted[spell.id] and not Abilities.OUT_OF_FIGHT[spell.trigger] then
             counted[spell.id] = true
-            sum = sum + spell.damage
+            local every = (spell.rmin + spell.rmax) / 2
+            local casts = every > 0 and math.min(math.max(FIGHT / every, 1), MAX_CASTS) or 1
+            sum = sum + spell.damage * casts * (Abilities.Kickable(spell) and KICKED_SHARE or 1)
         end
     end
     return sum
 end
 
 -- Danger by name: its casts plus its melee. Melee (MK.MobMelee: damage per second before armour, so the same scale whoever it
--- hits) counts as 10 s of swings on a tank in plate, who takes about 40 % of it (Stratholme combat log).
-local MELEE_WEIGHT = 10 * 0.4
+-- hits) lands at about 40 % on a tank in plate (Stratholme combat log). 0 = unknown, or it doesn't hurt.
+-- Second return: is its melee known? Without it the number says too little to compare the mob with others.
+local PLATE_SHARE = 0.4
 -- Only by the data of this instance: the same name elsewhere can be another mob (Spider).
 function Abilities.DangerOf(name, instanceID)
-    local melee = MK.MobMelee and MK.MobMelee[instanceID] and MK.MobMelee[instanceID][name] or 0
+    local melee = MK.MobMelee and MK.MobMelee[instanceID] and MK.MobMelee[instanceID][name]
     local entry, _, where = Abilities.Find(name, instanceID)
     if where ~= instanceID then entry = nil end
-    return math.floor(Abilities.Danger(entry) + melee * MELEE_WEIGHT + 0.5)
+    return math.floor(Abilities.Danger(entry) + (melee or 0) * FIGHT * PLATE_SHARE + 0.5), melee ~= nil
+end
+
+-- How much health it has compared with other mobs of its level (3 = an ordinary elite, 1 = an ordinary mob), or nil.
+function Abilities.HealthOf(name, instanceID)
+    return MK.MobHealth and MK.MobHealth[instanceID] and MK.MobHealth[instanceID][name] or nil
 end
 
 -- What a mob is for the kill order: "HEALER" (heals others in the fight; a heal cast on low own health is for itself, and one any hit

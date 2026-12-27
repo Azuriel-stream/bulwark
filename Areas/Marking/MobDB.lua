@@ -94,33 +94,11 @@ function MobDB:Entries(zone)
     return rows
 end
 
--- The priority the rules give a mob by its name (for the window; the planner uses the mob itself), or nil when the data
--- doesn't know its role or rank.
-local RANK_TIER = { [0] = "normal", [1] = "elite", [2] = "rareelite", [3] = "elite", [4] = "rare" }
-local CASTER_CLASS = { [2] = true, [8] = true }
+-- The priority auto gives a mob that isn't simply in the middle, by its name (for the window): a boss's. Else nil.
 function MobDB.AutoPrio(zone, name)
     local id = ZoneInstance(zone, MK.db.mobs[zone])
-    if not id then return nil end
-    local facts = MK.Plates.FactsByName(id, name)
-    if facts and facts.boss then return Rules.RoleTierPrio("MELEE", "boss") end
-    local ability, _, where = MK.Abilities.Find(name, id)
-    if where ~= id then ability = nil end
-    local known = ability and (ability.cls or 0) > 0     -- class 0 (mobs new in Forever): the rank is a placeholder too
-    local row = MK.Learn.DataByName(id, name)[1]
-    local power
-    if row then
-        power = Rules.RoleFromPower(row.power)
-    elseif known then
-        power = CASTER_CLASS[ability.cls] and "CASTER" or "MELEE"
-    end
-    local tier = known and RANK_TIER[ability.rank]
-    if not tier then
-        for _, m in ipairs(MK.InstancePacks and MK.InstancePacks[id] or {}) do
-            if m[1] == name then tier = m[3] == 1 and "elite" or "normal"; break end
-        end
-    end
-    if not power or not tier then return nil end
-    return Rules.RoleTierPrio(MK.Abilities.Role(name, id, power), tier)
+    local facts = id and MK.Plates.FactsByName(id, name)
+    return facts and facts.boss and Rules.BOSS_PRIO or nil
 end
 
 -- Did you change anything on this entry?

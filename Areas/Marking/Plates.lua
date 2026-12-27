@@ -228,7 +228,6 @@ function Plates:GetCandidates()
     local list, skipped = {}, {}
     for token, rec in pairs(Plates.records) do
         local reason = Plates:Exclusion(token, rec)
-        rec.pick = Plates.selected[token] -- hover order: the planner's tie-break among equal-priority mobs
         if reason then
             table.insert(skipped, { rec = rec, reason = reason })
         else
@@ -274,7 +273,7 @@ local function RereadAll()
     end
 end
 
--- Adds a hostile plate to the pack selection (Shift-hover, pick key). Hover order = kill order among equal priority.
+-- Adds a hostile plate to the pack selection (Shift-hover, pick key). Which mobs, not in what order: the planner decides that.
 function Plates:Select(token)
     local rec = Plates.records[token]
     if not rec or not rec.hostile or Plates.selected[token] then return end
