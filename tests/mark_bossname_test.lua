@@ -91,6 +91,44 @@ return function(_, t)
     _, prio = MK.Learn.FromMeterRow(KROLDOK, "Twilight Grunt", "elite")
     t.eq(prio, 3, "one with a Bladestorm comes before other melee")
 
+    -- Scholomance: at level 60 the data says this body is Vectus. A name it doesn't know isn't him; his own name is.
+    local SCHOLO, LICH = 289, "boss|MANA|125947"
+    sim = t.fresh(function(s) Dungeon(s, "Scholomance", SCHOLO) end)
+    MK = sim.env.Bulwark.Marking
+    zone = MK:GetZoneMobs("Scholomance")
+    for i = 1, 3 do
+        sim.units["nameplate" .. i] = { name = "x", friendly = false, level = 60, tier = "elite", power = "MANA", model = 125947 }
+    end
+    sim.restricted = true
+    for i = 1, 3 do sim:Fire("NAME_PLATE_UNIT_ADDED", "nameplate" .. i) end
+    sim:Advance(1)
+    t.eq(MK.Plates.records.nameplate1.sig, LICH, "by body alone: the boss")
+    t.eq(zone.sigs[LICH] and zone.sigs[LICH].prio, 1, "recorded with boss priority")
+    Learned(sim, "nameplate1", "Some New Skeleton")
+    t.eq(MK.Plates.records.nameplate1.tier, "elite", "an unknown name isn't the body's boss")
+    t.eq(zone.names["Some New Skeleton"].prio, 2, "caster default, not the boss's priority")
+    Learned(sim, "nameplate2", "Bone Mage")
+    t.eq(zone.names["Bone Mage"].prio, 2, "nor is a trash mob the data knows")
+    Learned(sim, "nameplate3", "Vectus")
+    t.eq(zone.names["Vectus"].prio, 1, "the boss himself")
+    local unsure = { learnedName = "Vectush", learnedUnsure = true, unitTier = "elite", power = "MANA", level = 60, model = 125947 }
+    MK.Plates.Identify(unsure)
+    t.eq(unsure.tier, "boss", "a name heard while drunk decides nothing")
+    t.eq(#sim.errors, 0, "no Lua errors")
+
+    -- Blackmaw Hold's zone is "The Cave": its map is remembered, so outside too its mobs are looked up in the right dungeon.
+    sim = t.fresh(function(s) Dungeon(s, "The Cave", 2974) end)
+    MK = sim.env.Bulwark.Marking
+    MK:GetZoneMobs("The Cave").names["Blackmaw Druid"] = { type = "TANK", prio = 2 }
+    MK.MobDB.RememberInstance()
+    t.eq(MK.db.mobs["The Cave"].instanceID, 2974, "Forever dungeon remembered")
+    MK.MobDB.RaiseRoles(MK.db.mobs)
+    t.eq(MK.db.mobs["The Cave"].names["Blackmaw Druid"].prio, 1, "and its healer raised")
+    MK.Plates.instanceID = 99999
+    MK:GetZoneMobs("The Cave").instanceID = nil
+    MK.MobDB.RememberInstance()
+    t.eq(MK.db.mobs["The Cave"].instanceID, nil, "a map without any data isn't")
+
     -- The one-time raise.
     local function Entry(p, o) o = o or {}; o.type, o.prio = o.type or "TANK", p; return o end
     local saved = {

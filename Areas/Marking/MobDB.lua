@@ -90,7 +90,10 @@ end
 
 function MobDB.RememberInstance()
     local id, data = MK.Plates.instanceID, MK.db and MK.db.mobs[MK.Plates.zone]
-    if data and id and MK.InstanceMobs[id] then data.instanceID = id end
+    -- Forever dungeons have no body data, only abilities: they count too (Blackmaw Hold's zone is called "The Cave", so the
+    -- name can't tell).
+    local known = id and (MK.InstanceMobs[id] or (MK.MobAbilityInstances and MK.MobAbilityInstances[id]))
+    if data and known then data.instanceID = id end
 end
 
 -- NPC names the offline data gives for a model signature entry (power type, boss or not, levels seen), or nil.

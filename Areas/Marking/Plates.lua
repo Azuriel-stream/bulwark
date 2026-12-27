@@ -82,6 +82,10 @@ function Plates.Identify(rec)
         if rec.unitTier ~= "boss" then
             rec.tier, rec.tierSource = facts.boss and "boss" or rec.unitTier, facts.boss and "name" or nil
         end
+    elseif rec.learnedName and not rec.learnedUnsure and rec.tierSource == "data" then
+        -- A name the data doesn't know, on a body only a boss has there: a new mob, not that boss (Bone Mage on Vectus's
+        -- body, 2026-12-25). It must not take the boss's priority.
+        rec.tier, rec.tierSource = rec.unitTier, nil
     end
     rec.sigBase = Rules.Signature(rec.level, rec.tier, rec.power)
     rec.sig = Rules.Signature(rec.level, rec.tier, rec.power, rec.model)
