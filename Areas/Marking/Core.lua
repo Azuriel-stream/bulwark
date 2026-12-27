@@ -22,6 +22,7 @@ MK.DefaultConfig = {
     overlay = true,         -- planned icons above nameplates
     shiftSelect = true,     -- Shift-hover adds a mob to the pack selection (out of combat)
     nearOnly = true,        -- plan only mobs within ~30 yd (unless a Shift-hover selection is active)
+    packList = false,       -- experimental: the planned pack as a clickable list under the HUD (PackList.lua)
     record = true,          -- inside dungeons/raids, new mob types become database entries automatically
     learnNames = true,      -- dungeons: learn each targeted mob's real name and mark from a hidden %t whisper (Learn.lua)
     briefTile = true,       -- Briefing tile when the pack in view needs a briefing (BriefingTile.lua)

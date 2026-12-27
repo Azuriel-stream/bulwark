@@ -153,6 +153,10 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Keys:** the current bindings, and macros that still use TankMarkForever's button names.
 - **HUD:** a small always-on list of the marks; click a mark to switch it off for the next pulls, right-click to
   open the Team page, click the title to collapse it.
+- **Pack list (experimental, off by default: Options):** out of combat, the mobs of the pack in view under the HUD, each
+  with its planned mark. Click two mobs to swap their marks; right-click one to choose a mark, no mark or automatic;
+  hover one to light up its nameplate. Changes count for this pack only and are never saved: they're gone once a mob's
+  nameplate disappears, or with **Reset**. The pack key puts the marks on.
 
 ### Briefing
 

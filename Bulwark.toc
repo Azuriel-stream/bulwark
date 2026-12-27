@@ -69,6 +69,7 @@ Areas\Marking\Marker.lua
 Areas\Marking\Picker.lua
 Areas\Marking\Overlay.lua
 Areas\Marking\HUD.lua
+Areas\Marking\PackList.lua
 Areas\Marking\Keys.lua
 Areas\Marking\BriefingTile.lua
 Areas\Marking\Area.lua

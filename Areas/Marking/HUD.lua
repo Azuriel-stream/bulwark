@@ -184,6 +184,9 @@ local function RowText(data, planned)
     return text
 end
 
+-- For the pack list, which hangs under the HUD (nil before Marking is first enabled).
+function HUD:GetFrame() return hud end
+
 function HUD:Refresh()
     if not hud then return end
     local collapsed = MK.db.hud.collapsed

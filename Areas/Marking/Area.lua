@@ -625,6 +625,7 @@ local OPTIONS = {
     { key = "nearOnly", text = "OPT_NEAR" },
     { key = "record", text = "OPT_RECORD" },
     { key = "learnNames", text = "OPT_LEARN" },
+    { key = "packList", text = "OPT_PACKLIST", tip = "OPT_PACKLIST_TIP" },
 }
 
 -- Rows stack by each description's real height, at the card's real width (the window scales: a fixed width ran past
@@ -645,7 +646,7 @@ local function LayoutOptions(page)
         note:SetWidth(w - 44 - 16)
         local h = tonumber(note:GetStringHeight()) or 0
         if h <= 0 then h = 28 end
-        rowY = rowY - 24 - h - 12
+        rowY = rowY - 24 - h - 6     -- tight: six options just fit the window
     end
     card:SetHeight(-rowY)
 end
@@ -658,7 +659,7 @@ NS:AddPage(area.key, {
         local card = Card(parent, NS.L["MARK_CARD_PLANNING"], y, 40)
         page.card, page.boxes, page.notes = card, {}, {}
         for _, opt in ipairs(OPTIONS) do
-            page.boxes[opt.key] = Kit.Checkbox(card, L[opt.text], nil, function(checked)
+            page.boxes[opt.key] = Kit.Checkbox(card, L[opt.text], opt.tip and L[opt.tip], function(checked)
                 MK:Set(opt.key, checked)
                 if opt.key == "overlay" then
                     MK.Overlay:Show(MK.Planner.plan)
@@ -669,6 +670,8 @@ NS:AddPage(area.key, {
                         end
                     end
                     MK.Plates.Changed()
+                elseif opt.key == "packList" then
+                    MK.PackList:OnOption()
                 elseif opt.key == "record" and checked then
                     MK.MobDB:RecordVisible()
                 end

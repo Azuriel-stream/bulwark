@@ -8,7 +8,7 @@ local MK = NS.Marking
 local Planner = MK:RegisterModule("Planner")
 local Rules, Utils = MK.Rules, MK.Utils
 
-Planner.plan = { entries = {}, killOrder = {}, overflow = {}, reserved = {} }
+Planner.plan = { entries = {}, killOrder = {}, overflow = {}, reserved = {}, pack = {} }
 
 -- =========================================================================
 -- Pure part (no WoW API): tests drive these directly.
@@ -39,7 +39,7 @@ end
 -- bosses, your own 1s; or the first one you Shift-hovered) unless the tank marks run out before it, nor one that's dead in
 -- seconds (not elite).
 local function KeepForCC(c, firstPick)
-    if c.icon or not Rules.CCTierEligible(c.rec.tier) then return false end
+    if c.icon or c.none or not Rules.CCTierEligible(c.rec.tier) then return false end
     if c.authoredCC then return true end
     if not Rules.IsElite(c.rec.tier) or c.rec == firstPick then return false end
     return c.noTankMark or not c.urgent
@@ -49,9 +49,11 @@ end
 -- ctx: { ladder = {icons in kill order}, ccSlots = {...}, reserved = {[icon] = true},
 --        danger = function(rec) -> number, role = function(rec) -> role, unkickable = function(rec, role) -> boolean } (the last three optional)
 -- danger: how much the mob's casts and swings hurt (Abilities.DangerOf), to break ties; 0 = unknown. role: Abilities.Role.
+-- choices: { [rec] = icon, or false for no mark }: set by hand for this pack (PackList.lua), before everything else.
 -- unkickable: it has a cast no kick stops (Abilities.Unkickable): first choice for a free CC mark.
 -- returns { entries = { {rec, icon, reason, role, prio, source} } in icon-assignment order,
---           killOrder = { token, ... } (kill-marked mobs, kill-first), overflow = { rec, ... } }
+--           killOrder = { token, ... } (kill-marked mobs, kill-first), overflow = { rec, ... },
+--           pack = every planned mob in kill order { rec, icon or nil, role, ctype, immune, chosen, ... } }
 function Planner.Build(recs, zoneMobs, ctx)
     local used = {}
     for icon in pairs(ctx.reserved or {}) do used[icon] = true end
@@ -119,9 +121,24 @@ function Planner.Build(recs, zoneMobs, ctx)
         return a.rec.seq < b.rec.seq
     end)
 
-    -- 0. Fixed icons the player taught ("this mob is always moon").
+    -- 0. Your choices for this pack; a mark some mob already wears can't be given out, so that choice waits.
     for _, c in ipairs(pack) do
-        if c.fixed and c.fixed >= 1 and c.fixed <= 8 and not used[c.fixed] then
+        local choice = ctx.choices and ctx.choices[c.rec]
+        if choice == false then
+            c.none, c.chosen = true, true
+        elseif choice and not used[choice] then
+            c.chosen = true
+            local reason = "chosen"
+            for _, s in ipairs(slots) do
+                if s.mark == choice then s.used, reason = true, "cc" end
+            end
+            assign(c, choice, reason)
+        end
+    end
+
+    -- Fixed icons the player taught ("this mob is always moon").
+    for _, c in ipairs(pack) do
+        if not c.icon and not c.none and c.fixed and c.fixed >= 1 and c.fixed <= 8 and not used[c.fixed] then
             assign(c, c.fixed, c.authoredCC and "cc" or "fixed")
         end
     end
@@ -163,8 +180,8 @@ function Planner.Build(recs, zoneMobs, ctx)
         for _, c in ipairs(pack) do
             local pick = tonumber(c.rec.pick)
             if pick and (not firstPick or pick < firstPick.pick) then firstPick = c.rec end
-            if c.reason ~= "cc" then free = free + 1 end
-            if not c.icon and not c.authoredCC then
+            if c.reason ~= "cc" and not c.none then free = free + 1 end
+            if not c.icon and not c.none and not c.authoredCC then
                 c.noTankMark = tankMarks <= 0
                 tankMarks = tankMarks - 1
             end
@@ -185,7 +202,7 @@ function Planner.Build(recs, zoneMobs, ctx)
         end
     end
     for _, c in ipairs(pack) do
-        if not c.icon and not (c.authoredCC and hasCC) then
+        if not c.icon and not c.none and not (c.authoredCC and hasCC) then
             local icon = NextLadderIcon()
             if not icon then break end
             assign(c, icon, "kill")
@@ -195,7 +212,7 @@ function Planner.Build(recs, zoneMobs, ctx)
     -- 3. CC marks still free go to the mobs left over (legacy ADR 0002: only those worth it).
     local left = {}
     for _, c in ipairs(pack) do
-        if not c.icon and Rules.CCTierEligible(c.rec.tier)
+        if not c.icon and not c.none and Rules.CCTierEligible(c.rec.tier)
             and (c.authoredCC or c.unkickable or Rules.MeetsAutoCCFloor(c.role, c.rec.tier)) then
             table.insert(left, c)
         end
@@ -204,14 +221,14 @@ function Planner.Build(recs, zoneMobs, ctx)
 
     -- 4. A CC mob that no CC mark fits (slot taken, CC illegal on its type, immune) still dies: next tank mark.
     for _, c in ipairs(pack) do
-        if not c.icon and c.authoredCC then
+        if not c.icon and not c.none and c.authoredCC then
             local icon = NextLadderIcon()
             if not icon then break end
             assign(c, icon, "cc-fallback")
         end
     end
     for _, c in ipairs(pack) do
-        if c.reason == "kill" or c.reason == "fixed" or c.reason == "cc-fallback" then
+        if c.reason == "kill" or c.reason == "fixed" or c.reason == "cc-fallback" or c.reason == "chosen" then
             table.insert(killOrder, c.rec.token)
         end
     end
@@ -220,7 +237,7 @@ function Planner.Build(recs, zoneMobs, ctx)
     for _, c in ipairs(pack) do
         if not c.icon then table.insert(overflow, c.rec) end
     end
-    return { entries = entries, killOrder = killOrder, overflow = overflow, reserved = ctx.reserved or {} }
+    return { entries = entries, killOrder = killOrder, overflow = overflow, reserved = ctx.reserved or {}, pack = pack }
 end
 
 -- =========================================================================
@@ -336,6 +353,7 @@ function Planner:Rebuild()
         ladder = MK.Team:GetLadder(),
         ccSlots = MK.Team:GetCCSlots(),
         reserved = reserved,
+        choices = MK.PackList.Choices(),
         -- By name (readable, learned, or the only one in the data), else by what the pack says (Packs.lua), else by power type.
         danger = function(rec)
             local name = MK.Learn.NameOf(rec)
@@ -405,8 +423,10 @@ function Planner:Report()
         print(string.format(L["PLAN_LINE"], Utils.IconText(e.icon), detail))
     end
     -- Every other plate and why it has no icon (players left out: noise).
+    local none = {}
+    for _, c in ipairs(plan.pack or {}) do none[c.rec] = c.none end
     for _, rec in ipairs(plan.overflow) do
-        print(string.format(L["PLAN_NO_ICON"], Planner.Describe(rec), L["SKIP_OVERFLOW"]))
+        print(string.format(L["PLAN_NO_ICON"], Planner.Describe(rec), none[rec] and L["SKIP_CHOSEN"] or L["SKIP_OVERFLOW"]))
     end
     for _, s in ipairs(plan.skipped or {}) do
         if s.reason ~= "SKIP_PLAYER" then
