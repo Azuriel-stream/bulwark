@@ -262,12 +262,13 @@ function Scanner.CheckedHere(where)
     return true
 end
 
--- Item tiles (Data.lua D.ITEMS): in a dungeon or raid, carrying the item, its buff missing or about to run out.
+-- Item tiles (Data.lua D.ITEMS): in a dungeon or raid (some everywhere), carrying the item, its buff missing or about to
+-- run out.
 function Scanner.ItemTiles(c, byId)
     local out = {}
-    if not Scanner.CheckedHere("instances") then return out end
+    local inInstance = Scanner.CheckedHere("instances")
     for _, def in ipairs(D.ITEMS) do
-        if c[def.opt] and (C_Item.GetItemCount(def.item) or 0) > 0 then
+        if c[def.opt] and (def.everywhere or inInstance) and (C_Item.GetItemCount(def.item) or 0) > 0 then
             local name = C_Item.GetItemNameByID(def.item)
             out[#out + 1] = {
                 tileKey = "ITEM:" .. def.key, key = "ITEM_" .. def.key,
@@ -426,7 +427,7 @@ function Scanner:BuildPlan(helpful)
         if c.checkDrinks then tiles[#tiles + 1] = Scanner.DrinkTile(class, byId) end
     end
 
-    -- Items with a buff for dungeons and raids (Elemental Attractor): solo too, own switches
+    -- Items with a buff (Elemental Attractor in dungeons and raids, crystals everywhere): solo too, own switches
     for _, item in ipairs(Scanner.ItemTiles(c, byId)) do tiles[#tiles + 1] = item end
 
     -- 4. Healthstone: only when a warlock (other than you) is around and you carry none

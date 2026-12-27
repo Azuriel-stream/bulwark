@@ -83,6 +83,8 @@ all good. Each tile shows the live buff and timer even in combat.
   paladins) while no drink's buff is up; click to drink your best one.
 - **Elemental Attractor:** in a dungeon or raid with it in your bags, a tile while Magical Awareness is missing (or in its
   last minute); click to use it (Audit > Items).
+- **Crystals:** with a Crystal Force, Ward or Spire in your bags, a tile while its buff is missing (or in its last minute),
+  everywhere; click to use it on yourself (Audit > Items).
 - **Healthstone:** when a warlock is in the group and you carry none.
 - **Debuffs:** one tile per debuff type you or your group can remove; click to dispel yourself or ask. They sit in
   their own row: keep it near your character and the buff tiles somewhere else, each with its own size.

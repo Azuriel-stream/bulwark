@@ -29,6 +29,7 @@ NS.DefaultConfig.audit = {
     checkDrinks = true,         -- buff drink tile (Rumsey Rum...) when you carry one (part of Consumables)
     checkHealthstone = true,
     checkAttractor = true,      -- Elemental Attractor tile in dungeons and raids (Data.lua D.ITEMS)
+    checkCrystals = true,       -- tiles for Crystal Force, Ward and Spire when you carry them, everywhere (Data.lua D.ITEMS)
     checkDebuffs = true,
     hideResting = true,         -- no buff/consumable tiles in a city or inn (gear warnings and debuffs stay)
     checkDefenseSkill = true,   -- tile: defense skill below the level cap (groups only)
@@ -269,15 +270,33 @@ NS:AddPage(area.key, {
     build = function(page, parent)
         local y = Header(parent, L["PAGE_ITEMS"], L["AUDIT_ITEMS_DESC"])
 
+        -- Two half-width cards side by side: under each other they'd push the Carrot out of the window.
+        local HALF, HALF_H = 326, 114
+        local function HalfCard(title, x)
+            local card = Kit.Card(parent, title)
+            card:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+            card:SetSize(HALF, HALF_H)
+            return card
+        end
+
         -- Elemental Attractor (Scanner.ItemTiles)
-        local attractor = Card(parent, L["ITEM_ATTRACTOR"], y, 104)
+        local attractor = HalfCard(L["ITEM_ATTRACTOR"], 0)
         page.attractor = Kit.Checkbox(attractor, L["AUDIT_OPT_ATTRACTOR"], nil, function(checked)
             cfg().checkAttractor = checked
             Rescan()
         end)
         page.attractor:SetPoint("TOPLEFT", 12, -38)
-        Note(attractor, L["AUDIT_OPT_ATTRACTOR_DESC"], 44, -66, 580)
-        y = y - 114
+        Note(attractor, L["AUDIT_OPT_ATTRACTOR_DESC"], 44, -66, HALF - 56)
+
+        -- Crystals (Scanner.ItemTiles)
+        local crystals = HalfCard(L["AUDIT_CARD_CRYSTALS"], HALF + 10)
+        page.crystals = Kit.Checkbox(crystals, L["AUDIT_OPT_CRYSTALS"], nil, function(checked)
+            cfg().checkCrystals = checked
+            Rescan()
+        end)
+        page.crystals:SetPoint("TOPLEFT", 12, -38)
+        Note(crystals, L["AUDIT_OPT_CRYSTALS_DESC"], 44, -66, HALF - 56)
+        y = y - HALF_H - 10
 
         -- Carrot on a Stick (Carrot.lua): tiles, plus automatic swaps (on when mounting, back after carrotWait s)
         local carrot = Card(parent, L["AUDIT_CARD_CARROT"], y, 240)
@@ -312,6 +331,7 @@ NS:AddPage(area.key, {
     end,
     refresh = function(page)
         page.attractor:SetChecked(cfg().checkAttractor)
+        page.crystals:SetChecked(cfg().checkCrystals)
         page.carrot:SetChecked(cfg().carrot)
         page.carrotSlot:SetActive(cfg().carrot)
         page.carrotSlot:Refresh()

@@ -227,11 +227,16 @@ D.ICONS = {
 }
 
 -- Reusable items that give a buff worth having in dungeons and raids (user 2026-12-22; Audit > Items): a tile when you carry
--- the item there and its buff isn't up. Click = use it. `opt` = the setting that turns it on.
+-- the item there and its buff isn't up. Click = use it. `opt` = the setting that turns it on. `everywhere` = not only there.
 -- Elemental Attractor: Magical Awareness for 2 h, instant, 30 s cooldown; lets you loot Motes of Unstable Magic
 -- [data: ItemXItemEffect + ItemEffect + SpellMisc, wowf 1.60.1.71619].
 D.ITEMS = {
     { key = "ATTRACTOR", item = 281371, buff = 1297774, opt = "checkAttractor", label = "ITEM_ATTRACTOR" },
+    -- Crystals (user 2026-12-27: only the ones with a long buff, so not Restore, Yield and Charge). Instant, used on you
+    -- [data: ItemXItemEffect + ItemEffect + SpellEffect, wowf 1.60.1.71619].
+    { key = "CRYSTAL_FORCE", item = 11563, buff = 15231, opt = "checkCrystals", label = "CRYSTAL_FORCE", everywhere = true }, -- +30 Spirit, 30 min
+    { key = "CRYSTAL_WARD", item = 11564, buff = 15233, opt = "checkCrystals", label = "CRYSTAL_WARD", everywhere = true },   -- +200 armor, 30 min
+    { key = "CRYSTAL_SPIRE", item = 11567, buff = 15279, opt = "checkCrystals", label = "CRYSTAL_SPIRE", everywhere = true }, -- 12 damage to attackers, 10 min
 }
 
 -- Which classes can remove each debuff type, and from which level (Wowhead Forever learn levels:
