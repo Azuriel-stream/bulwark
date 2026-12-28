@@ -98,13 +98,23 @@ return function(_, t)
     t.eq(order({ rec(6, "Runt"), rec(7, "Runt", { level = 9 }) }), "Runt > Runt", "only small ones: no one is left out")
     t.eq(order({ kick, rec(6, "Stranger"), rec(7, "Stranger B", { power = "MANA" }), brute }), "Brute > Stranger B > Stranger > Kickable",
         "mobs without data: like the average, a caster before a melee mob")
+    -- Small = under 35 % of an ordinary elite (Dire Maul, 2026-12-28): a Gordok Mastiff has 45 % and hits like one.
+    MK.MobHealth[TEST]["Pup"], MK.MobMelee[TEST]["Pup"] = 1.35, 250
+    MK.MobHealth[TEST]["Whelp"], MK.MobMelee[TEST]["Whelp"] = 1, 250
+    t.eq(order({ brute, rec(6, "Pup"), whirler }), "Pup > Brute > Whirler", "45 % of an elite's health: rated like the others")
+    t.eq(order({ brute, rec(6, "Whelp"), whirler }), "Brute > Whirler > Whelp", "33 %: still last")
+    local function dm(r) return A.DangerOf(r.name, 429) end
+    local plan = Planner.Build({ rec(1, "Gordok Mage-Lord", { power = "MANA" }), rec(2, "Gordok Brute"), rec(3, "Gordok Mastiff", { tier = "normal" }) }, nil,
+        { ladder = { 8, 7, 6 }, danger = dm, health = function(r) return A.HealthOf(r.name, 429) end, role = function(r) return A.Role(r.name, 429, Rules.RoleFromPower(r.power)) end })
+    t.eq(plan.killOrder[1], "nameplate3", "the real Mastiff has the skull")
     MK.MobHealth[TEST]["Rat"], MK.MobMelee[TEST]["Rat"] = 0.01, 5
     t.eq(order({ rec(6, "Stranger"), rec(7, "Rat"), brute, kick }), "Brute > Stranger > Kickable > Rat", "a rat doesn't spoil the average")
     t.eq(order({ rec(6, "Stranger"), rec(7, "Stranger B", { power = "MANA" }), medic }), "Medic > Stranger B > Stranger", "no data at all: healer, caster, melee")
     local boss = rec(5, "Big Boss", { tier = "boss" })
-    t.eq(order({ boss, medic, kick }), "Medic > Big Boss > Kickable", "a healer add before the boss, other casters after")
+    t.eq(order({ boss, medic, kick }), "Medic > Kickable > Big Boss", "a boss after all his adds (user, 2026-12-28)")
+    t.eq(order({ boss, rec(6, "Runt") }), "Runt > Big Boss", "also after the ones that die in seconds")
     local small = rec(6, "Medic", { tier = "normal" })
-    t.eq(order({ boss, small, kick }), "Medic > Big Boss > Kickable", "also a non-elite one")
+    t.eq(order({ boss, small, kick }), "Medic > Kickable > Big Boss", "also a non-elite one")
     t.eq(order({ boss, medic }, { names = { Medic = { choice = "LAST" } } }), "Big Boss > Medic", "a healer you put later stays later")
     t.eq(order({ kick, boss, medic }, { names = { Kickable = { choice = "FIRST" } } }), "Kickable > Medic > Big Boss", "Kill first comes before a boss and its healer")
     t.eq(order({ boss, small, kick }, { names = { ["Big Boss"] = { choice = "FIRST" } } }):match("^[^>]+"), "Big Boss ", "a boss on Kill first dies before its healer")

@@ -39,6 +39,8 @@ end
 local HEALER_BONUS = 0.1     -- a healer also prolongs the others: worth a tenth of their danger (enemy heals landed for 50-110 health a
                              -- second against 1,300 damage; a bigger bonus cost more than it saved)
 local ELITE_HEALTH = 3       -- an ordinary elite; tougher mobs in the pack don't make ordinary elites "small"
+local SMALL_SHARE = 0.35     -- of the toughest mob's health. Half was too much: Gordok Mastiffs (45 % of an elite) hit like one and came last
+                             -- (Dire Maul, 2026-12-28)
 function Planner.Rate(pack)
     local total, sum, n, toughest = 0, 0, 0, 0
     for _, c in ipairs(pack) do
@@ -46,7 +48,7 @@ function Planner.Rate(pack)
         if c.rec.tier ~= "boss" then toughest = math.max(toughest, c.health) end
     end
     for _, c in ipairs(pack) do
-        c.small = c.role ~= "HEALER" and c.rec.tier ~= "boss" and c.health < math.min(toughest, ELITE_HEALTH) / 2
+        c.small = c.role ~= "HEALER" and c.rec.tier ~= "boss" and c.health < math.min(toughest, ELITE_HEALTH) * SMALL_SHARE
         if c.known and not c.small and c.rec.tier ~= "boss" then sum, n = sum + c.danger / c.health, n + 1 end
     end
     local average = n > 0 and sum / n or 0
@@ -110,27 +112,17 @@ function Planner.Build(recs, zoneMobs, ctx)
                                 source = c.source, danger = c.danger, health = c.health, known = c.known, unkickable = c.unkickable })
     end
 
-    -- Healer adds die before the boss (user, 2026-12-26), unless you chose when one of the two dies.
-    local bossOnAuto = false
-    for _, c in ipairs(pack) do
-        if c.order == Rules.BOSS_PRIO then bossOnAuto = true end
-    end
     for _, c in ipairs(pack) do
         c.urgent = c.choice == "FIRST" or (not c.choice and Rules.NoFirstCC(c.role, c.rec.tier))     -- CC below
-        c.lead = c.rec.tier == "boss" and 1 or 2
-        if bossOnAuto and c.role == "HEALER" and c.order == Rules.AUTO_PRIO then
-            c.order, c.lead = Rules.BOSS_PRIO, 0
-        end
     end
     Planner.Rate(pack)
 
-    -- Kill-first order: your Kill first, a boss (its healer adds before it), the mobs on auto, your Kill last; in each, then the mobs that die in seconds
+    -- Kill-first order: your Kill first, the mobs on auto, a boss (after his adds: user, 2026-12-28), your Kill last; in each, then the mobs that die in seconds
     -- last (they'd waste a mark), then who hurts the group most for the health it takes to kill it. Mobs the data can't
     -- compare rate like the pack's average, so among them the role decides: healer, caster, melee. Then the order the plates
     -- appeared (deterministic). Neither the level nor the order you selected them in counts (user, 2026-12-27).
     table.sort(pack, function(a, b)
         if a.order ~= b.order then return a.order < b.order end
-        if a.lead ~= b.lead then return a.lead < b.lead end
         if a.small ~= b.small then return b.small end
         if a.threat ~= b.threat then return a.threat > b.threat end
         local ra, rb = Rules.ROLE_ORDER[a.role] or 4, Rules.ROLE_ORDER[b.role] or 4

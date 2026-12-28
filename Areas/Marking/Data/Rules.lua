@@ -80,9 +80,9 @@ local TIER_BUCKET = {
     worldboss = "boss", boss = "boss",
 }
 
--- Kill order, lower = killed first: the mobs you set to Kill first, then a boss, then every mob on auto, then Kill last. Among equals the planner decides by how much a mob hurts for its health (user, 2026-12-27: a role alone says
+-- Kill order, lower = killed first: the mobs you set to Kill first, then every mob on auto, then a boss (after his adds: user, 2026-12-28), then Kill last. Among equals the planner decides by how much a mob hurts for its health (user, 2026-12-27: a role alone says
 -- little: in the recorded runs a melee mob was often the better first kill).
-Rules.FIRST_PRIO, Rules.BOSS_PRIO, Rules.AUTO_PRIO, Rules.LAST_PRIO = 0, 1, 5, 9
+Rules.FIRST_PRIO, Rules.AUTO_PRIO, Rules.BOSS_PRIO, Rules.LAST_PRIO = 0, 5, 6, 9
 
 -- Which of two mobs the data doesn't know dies first: healers, casters, melee that strikes everyone around it, other melee.
 Rules.ROLE_ORDER = { HEALER = 1, CASTER = 2, WHIRL = 3, MELEE = 4 }

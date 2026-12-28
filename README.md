@@ -128,7 +128,7 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   its casts do in a 20-second fight (a cast you can kick counts half, a cleave counts for the extra players it hits) plus how
   hard it swings. Healers get a bonus, because they keep the others alive. Mobs that die in seconds come last, so they don't
   waste a mark. The mob's level doesn't matter.
-- **Bosses** come first, mobs that heal them before that.
+- **Bosses** come last: the other mobs in the pull die first (Kill last still comes after them).
 - **Mobs without data** (open world, some Forever dungeons, or a mob Bulwark can't tell yet): they rate like the average of the
   pack, and among them healers come first, then casters (mana), then melee.
 - **Your own choice** on the Mobs page beats all of this (see Mobs page below).
@@ -144,7 +144,7 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
      like that. If several do, the mobs around it help to tell them apart. Bulwark acts on such a guess only when it's at least
      90 % sure; otherwise it goes by mana (caster) or rage (melee), elite or not.
   2. **Once you target it: its real name.** The game then fills in the name for Bulwark (a hidden whisper to yourself with `%t`).
-     That's exact and always beats the estimate. It decides whether the mob is a boss (killed first, never crowd-controlled),
+     That's exact and always beats the estimate. It decides whether the mob is a boss (killed after his adds, never crowd-controlled),
      a healer, how dangerous it is, its creature type and what it's immune to. It also helps to recognise the mobs around it.
 
   **For the best marks, Tab through a pack before you mark it**, or sweep over it with the pick key (Marking > Keys), which keeps
@@ -163,8 +163,8 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Mobs page:** the mobs known in each zone, by name, page by page. In dungeons the list fills itself as you target mobs, and
   after each fight from the game's damage meter. Mobs that only appear when another mob summons them in a fight (Scorching Totem)
   are left out: there's nothing to mark before the pull. Each mob has one choice:
-  - **Auto** (every mob starts here): Bulwark decides from what it knows about the mob; "Auto (boss)" means it's killed first.
-  - **Kill first:** before everything else, bosses too.
+  - **Auto** (every mob starts here): Bulwark decides from what it knows about the mob; "Auto (boss)" means it's killed after the other mobs in the pull.
+  - **Kill first:** before everything else.
   - **Kill last:** after everything else.
   - **CC:** gets a CC mark if one fits, else a tank mark.
   - **Ignore:** no mark.
@@ -296,7 +296,7 @@ Mob ability data (`Areas/Marking/Data/MobAbilities.lua`):
   flags of the Ruins of Lordaeron and Hall of Thanes bosses adapted from
   ForeverDungeonTools 1.0.1 by Samy Khayat (a modified
   MythicDungeonTools by Nnoggie, GPL-2.0); facts only, notes in our own words. Ragefire Chasm boss hints are Bulwark's own, and
-  so are the Blackmaw Hold, Stratholme and some Ruins of Lordaeron ones (from the author's recorded combat logs).
+  so are the Blackmaw Hold, Stratholme, Dire Maul and some Ruins of Lordaeron ones (from the author's recorded combat logs).
 
 ## License
 

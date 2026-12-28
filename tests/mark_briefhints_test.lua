@@ -127,6 +127,36 @@ return function(_, t)
     t.ok(casts329("Crimson Rifleman")[17353], "Shoot is the Rifleman's")
     t.ok(casts329("Skul")[16799].kicked, "Skul's Frostbolt was interrupted")
 
+    -- Dire Maul North and West (recorded combat log): boss notes; the summons' own casts are the Doomguard's, not the Warlock's.
+    local DM = 429
+    local function dm(name)
+        local entry = B.FindEntry(name, DM)
+        return B.BuildLines({ { name = name, count = 1, boss = true,
+            spells = B.MobSpells(entry, function(id) return hints[DM][name][id] end) } })
+    end
+    sim.spells[7645], sim.spells[22860], sim.spells[22857], sim.spells[22920] = "Dominate Mind", "Call Reavers", "Retaliation", "Arcane Blast"
+    t.contains(dm("Magister Kalendris"), "Dominate Mind %(Magister Kalendris%): Takes over a player for 10 s, the tank too", "Dominate Mind note")
+    t.contains(dm("Captain Kromcrush"), "Call Reavers %(Captain Kromcrush%): Calls 2 Gordok Reavers", "Reavers note")
+    t.contains(dm("Captain Kromcrush"), "Retaliation %(Captain Kromcrush%): Near the end he strikes back", "Retaliation note")
+    t.contains(dm("Immol'thar"), "Highborne Summoners %(Immol'thar%): The Highborne Summoners fight him first", "Summoners note")
+    t.contains(dm("Prince Tortheldrin"), "Arcane Blast %(Prince Tortheldrin%): Hits the tank for about 2,300", "Arcane Blast note")
+    local function castsDM(name)
+        local ids = {}
+        for _, s in ipairs(A.Spells(MK.MobAbilities[DM][name])) do ids[s.id] = s end
+        return ids
+    end
+    t.ok(castsDM("Doomguard Minion")[19482] and not castsDM("Gordok Warlock")[19482], "War Stomp is the Doomguard's")
+    t.ok(castsDM("Petrified Guardian")[22695].kicked, "the Petrified Guardian's Regrowth was interrupted")
+    -- Tendris: his 1 s Grasping Vines can't be stopped (user, 2026-12-28): named, given to nobody.
+    local vines = B.FindEntry("Tendris Warpwood", DM)
+    sim.spells[22924] = "Grasping Vines"
+    t.ok(castsDM("Tendris Warpwood")[22924].unstoppable, "Grasping Vines: nothing stops it")
+    local one = { { name = "Tendris Warpwood", count = 1, boss = true, spells = B.MobSpells(vines, function() end) } }
+    B.Assign(one, { { short = "Tankard", tank = true, kit = B.KitFor("WARRIOR", 60, { known = function(ids) return ids[1] == 72 end, shield = true }) } })
+    local vineText = table.concat(B.BuildLines(one), "\n")
+    t.ok(not vineText:find("Tankard", 1, true) and vineText:find("Can't interrupt", 1, true), "nobody is sent to kick it: " .. vineText)
+    t.eq(castsDM("Eldreth Phantasm")[17831].damage, 0, "Call of the Grave's first tick comes after 60 s: no danger")
+
     -- Page: mechanic rows with the hint's note as the grey placeholder.
     local rows = B.AbilityRows(ROL)
     local row

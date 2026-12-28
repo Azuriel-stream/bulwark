@@ -86,7 +86,7 @@ function MobDB:Entries(zone)
     return rows
 end
 
--- Is it a boss by its name? Auto kills those first (the window says so).
+-- Is it a boss by its name? Auto kills those after their adds (the window says so).
 function MobDB.IsBoss(zone, name)
     local id = ZoneInstance(zone, MK.db.mobs[zone])
     local facts = id and MK.Plates.FactsByName(id, name)

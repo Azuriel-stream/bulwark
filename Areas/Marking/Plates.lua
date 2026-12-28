@@ -35,7 +35,7 @@ end
 -- Inside instances the creature type is secret; the offline data (Data/InstanceMobs.lua: instance map + model file ->
 -- the NPCs using it) restores it when every NPC matching the plate's power type and level agrees. Also gives their
 -- CC immunities and names. A readable UnitCreatureType (open world) always wins. A dungeon boss (every matching NPC
--- completes an encounter) gets tier "boss": killed first, never CC'd (Oggleflint vs Ragefire Trogg).
+-- completes an encounter) gets tier "boss": killed after his adds, never CC'd (Oggleflint vs Ragefire Trogg).
 -- A learned name (Learn.lua) beats the body: it picks that mob's own type, immunities and boss flag, where the body
 -- alone only gives what every mob sharing it agrees on.
 
