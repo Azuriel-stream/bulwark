@@ -82,13 +82,13 @@ return function(sim, t)
     w:Fire("UNIT_AURA", "party1", { isFullUpdate = true }); w:Advance(1)
     t.eq(alpha(w), 0, "stopped drinking at 85%: invisible again")
 
-    -- Key: announces the healer, throttled, party chat
+    -- Key, healer not drinking (even at 20 %): a break for whoever is low, nobody named; throttled, party chat
     w.units.party1.mana = { 20, 100 }
     w:Fire("UNIT_POWER_UPDATE", "party1", "MANA"); w:Advance(1)
     w.env.BWK_ManaBreakButton:Click()
     t.eq(#w.chat, 1, "key: one message")
     t.eq(w.chat[1].channel, "PARTY", "key: party channel")
-    t.ok(w.chat[1].msg:find("Lumen", 1, true), "key: names the healer: " .. tostring(w.chat[1].msg))
+    t.ok(not w.chat[1].msg:find("Lumen", 1, true), "key: doesn't name the healer: " .. tostring(w.chat[1].msg))
     local V0 = w.env.Bulwark.AuditVoices
     local function inPool(voiceKey, field, msg)
         for _, line in ipairs(V0.DATA[voiceKey][field] or {}) do
@@ -96,7 +96,7 @@ return function(sim, t)
         end
         return false
     end
-    t.ok(inPool("NEUTRAL", "manaHealer", w.chat[1].msg), "not drinking: a line calling the break")
+    t.ok(inPool("NEUTRAL", "manaGroup", w.chat[1].msg), "not drinking: a line for the group")
     w:Advance(1)
     w.env.BWK_ManaBreakButton:Click()
     t.eq(#w.chat, 1, "key again within 10 s: throttled")
@@ -106,7 +106,7 @@ return function(sim, t)
     t.eq(#w.chat, 1, "chat restricted: nothing sent")
     t.eq(#w.violations, 0, "chat restricted: no blocked action")
     w.chatRestricted = false
-    -- the healer already drinking: a line telling the group to wait, not one asking them to drink
+    -- the healer already drinking: a line saying so
     w.units.party1.auras = { H.Aura(1137, "Drink") }
     w:Fire("UNIT_AURA", "party1", { isFullUpdate = true }); w:Advance(11)
     w.env.BWK_ManaBreakButton:Click()
@@ -171,8 +171,11 @@ return function(sim, t)
     settle(d)
     local _, _, dPrompt = frames(d)
     t.ok(not dPrompt:IsShown(), "no roles, priest + paladin: nobody guessed")
-    d:Slash("/bwk audit mana healer")
-    t.eq(#d.chat, 0, "no healer: nothing sent")
+    d.units.party1.auras = { H.Aura(1137, "Drink") }
+    d.env.BWK_ManaBreakButton:Click()
+    t.eq(#d.chat, 1, "no healer known: the key still calls a break")
+    t.ok(not d.chat[1].msg:find("Lumen", 1, true), "someone else drinking isn't announced as the healer: " .. d.chat[1].msg)
+    d.units.party1.auras = {}
     d.env.BulwarkDB.audit.manaHealerPick = "Aldric"
     settle(d)
     t.ok(dPrompt:IsShown(), "picked healer: prompt")
@@ -223,19 +226,45 @@ return function(sim, t)
 
     t.eq(#p.errors, 0, "paladin run: no errors: " .. (p.errors[1] and p.errors[1].err or ""))
 
-    ------------------------------------------------------------------ voices: every voice has both pools, {name} filled
+    ------------------------------------------------------------------ field tests: the key asks about what it just posted
+    local f = t.fresh(function(s) party(s, 50) end)
+    f:Slash("/bwk tests on")
+    settle(f)
+    f:Advance(20)
+    local function asked() local pop, id = f.env.Bulwark.FieldTests:GetPopup(); return pop and pop:IsShown() and id or nil, pop end
+    f:Slash("/bwk audit mana self")
+    f:Advance(30)
+    t.ok(asked() ~= "mana-group" and asked() ~= "mana-drinking", "your own line asks neither question")
+    f.env.BWK_ManaBreakButton:Click()
+    f:Advance(30)
+    local id, pop = asked()
+    t.eq(id, "mana-group", "healer not drinking: the group question")
+    local q = pop.question:GetText()
+    t.ok(q:find(f.chat[#f.chat].msg, 1, true) and q:find("Lumen wasn't drinking", 1, true), "quotes the line, names the healer: " .. q)
+    pop.answers[1]:Click()
+    f.units.party1.auras = { H.Aura(1137, "Drink") }
+    f:Fire("UNIT_AURA", "party1", { isFullUpdate = true }); f:Advance(1)
+    f.env.BWK_ManaBreakButton:Click()
+    f:Advance(30)
+    id, pop = asked()
+    t.eq(id, "mana-drinking", "healer drinking: the other question")
+    t.ok(pop.question:GetText():find(f.chat[#f.chat].msg, 1, true), "quotes the line")
+    pop.answers[1]:Click()
+    local res = f.env.BulwarkDB.fieldTests.results
+    t.ok(res["mana-group"].status == "pass" and res["mana-drinking"].status == "pass", "both recorded")
+    t.eq(#f.errors, 0, "field test run: no errors: " .. (f.errors[1] and f.errors[1].err or ""))
+
+    ------------------------------------------------------------------ voices: every voice has all three pools
     local V = w.env.Bulwark.AuditVoices
     for key, voice in pairs(V.DATA) do
         t.ok(voice.manaSelf and #voice.manaSelf >= 2, key .. ": manaSelf lines")
-        t.ok(voice.manaHealer and #voice.manaHealer >= 2, key .. ": manaHealer lines")
-        for _, line in ipairs(voice.manaHealer) do
-            t.ok(line:find("{name}", 1, true), key .. ": healer line names the healer: " .. line)
-            t.ok(#line:gsub("{name}", "Thalindrastra") <= 255, key .. ": fits a chat line")
-            -- calling the break: never says they're already drinking
+        t.eq(voice.manaHealer, nil, key .. ": no 'the healer needs a drink' lines")
+        t.ok(voice.manaGroup and #voice.manaGroup >= 2, key .. ": manaGroup lines")
+        for _, line in ipairs(voice.manaGroup) do
             local l = line:lower()
-            t.ok(not (l:find("drinking", 1, true) or l:find("drinkin'", 1, true) or l:find(" drinks", 1, true)
-                or l:find("havin' a drink", 1, true) or l:find("refueling", 1, true)),
-                key .. ": call line doesn't say they're drinking: " .. line)
+            t.ok(not line:find("{", 1, true) and not l:find("healer", 1, true), key .. ": group line names nobody: " .. line)
+            t.ok(not (l:find("drinking", 1, true) or l:find("drinkin'", 1, true)), key .. ": says nobody is drinking: " .. line)
+            t.ok(#line <= 255, key .. ": fits a chat line")
         end
         t.ok(voice.manaHealerDrinking and #voice.manaHealerDrinking >= 1, key .. ": manaHealerDrinking lines")
         for _, line in ipairs(voice.manaHealerDrinking) do

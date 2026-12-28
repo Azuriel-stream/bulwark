@@ -351,29 +351,20 @@ MB.Queue = Queue
 -- Announce (tile click, key, /bwk audit mana)
 -- =========================================================================
 
--- kind: "self", "healer", or nil = the key: the healer if Bulwark knows one, else you (if you have mana).
+-- kind: "self" (your tile), or nil = the key: the healer is drinking -> say so, else a break for whoever is low. Never
+-- "the healer needs a drink": their mana is secret, so Bulwark can't know (user 2026-12-28: the healer didn't need one,
+-- others did). The drink aura is plain out of combat.
 function MB.Announce(kind)
     if preview or windowPreview then return end
     if not MB.FiveMan() then
         NS:Print(L["MANA_NOT_PARTY"])
         return
     end
-    local healerName, drinking
+    local healerName
     if kind ~= "self" then
         local unit, name = MB.FindHealer()
         healerName = name
-        -- Not drinking yet = calling the break (ask them to drink); already drinking = the group waits (user
-        -- 2026-12-05: "X is drinking" before they sit down confuses everyone). The drink aura is plain out of combat.
-        drinking = unit ~= nil and MB.IsDrinking(unit)
-        if not healerName then
-            if kind == "healer" or not MB.SelfPercent() then
-                NS:Print(L["MANA_NO_HEALER"])
-                return
-            end
-            kind = "self"
-        else
-            kind = "healer"
-        end
+        kind = unit and name and MB.IsDrinking(unit) and "drinking" or "group"
     end
     local now = GetTime()
     if now - lastSent < THROTTLE then
@@ -385,7 +376,11 @@ function MB.Announce(kind)
         return
     end
     lastSent = now
-    C_ChatInfo.SendChatMessage(Voices.ManaBreak(kind, healerName, drinking), "PARTY")
+    local text = Voices.ManaBreak(kind, healerName)
+    C_ChatInfo.SendChatMessage(text, "PARTY")
+    if kind ~= "self" then
+        NS.FieldTests:Saw(kind == "drinking" and "mana-drinking" or "mana-group", { text = text, healer = healerName })
+    end
 end
 
 -- Key binding target: works whether or not anything is shown.

@@ -24,6 +24,23 @@ FT:Define{
     end,
 }
 
+-- The key (2026-12-28): a break for whoever is low, or "the healer is drinking". Reported by ManaBreak.lua's Announce.
+FT:Define{
+    id = "mana-group", kind = "ask", title = "Mana break: a break for the group",
+    question = function(d)
+        return string.format("Bulwark just called a mana break:\n\"%s\"\n1. Did exactly this one line go to party chat?\n"
+            .. "2. Is it right that %s wasn't drinking at that moment?", tostring(d.text), d.healer or "the healer")
+    end,
+}
+
+FT:Define{
+    id = "mana-drinking", kind = "ask", title = "Mana break: the healer is drinking",
+    question = function(d)
+        return string.format("Bulwark just said that %s is drinking:\n\"%s\"\n1. Did exactly this one line go to party "
+            .. "chat?\n2. Is that your healer, and were they drinking?", d.healer or "the healer", tostring(d.text))
+    end,
+}
+
 -- mana-role-instance recorded [in-game 2026-11-29, Atal'Hakkar]: roles plain, party mana secret (one member's read
 -- errored). Superseded by mana-secret-probe (below), which also records the game's own answer and the error text.
 

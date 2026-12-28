@@ -12,9 +12,9 @@ NS.AuditVoices = Voices
 -- Fields per voice (a race voice falls back to NEUTRAL for anything it lacks):
 --   request (addressed, any buff), requestByBuff (NEUTRAL: addressed lines per messageKey, DEFAULT for the rest),
 --   requestNoWho, thanks, dispelWho, dispelNoWho, healthstone (addressed), healthstoneNoWho,
---   manaSelf (you need a drink), manaHealer (call a break: {name} isn't drinking yet, so ask them to and the group to
---   wait; never say they're drinking), manaHealerDrinking ({name} already drinks: the group waits). {name} = the
---   healer's first name; ManaBreak.lua picks the pool from the healer's drink aura (user 2026-12-05).
+--   manaSelf (you need a drink), manaGroup (a break for whoever is low; names nobody and claims nothing about anyone's
+--   mana, which is hidden from addons), manaHealerDrinking ({name}, the healer, is drinking: the group waits).
+--   ManaBreak.lua picks between the last two from the healer's drink aura (user 2026-12-28).
 Voices.DATA = {
     NEUTRAL = {
         requestByBuff = {
@@ -98,10 +98,10 @@ Voices.DATA = {
             "Short break, I'm low on mana. Drinking now.",
             "Out of mana. Give me a moment to drink.",
         },
-        manaHealer = {
-            "Mana break: {name} needs a drink. We pull when they're ready.",
-            "{name}, take your time and drink. We wait for you.",
-            "Mana break before the next pull: {name}, grab a drink.",
+        manaGroup = {
+            "Mana break: anyone low on mana, drink up before the next pull.",
+            "Short mana break. Drink if you need it, I'll wait.",
+            "Taking a mana break. Grab a drink if you're low.",
         },
         manaHealerDrinking = {
             "Waiting for {name} to finish drinking before the next pull.",
@@ -136,9 +136,9 @@ Voices.DATA = {
             "By the Light, I need a moment to drink before we press on.",
             "Shield's ready, mana isn't. A short break to drink.",
         },
-        manaHealer = {
-            "Hold the line, everyone: {name} needs a drink before the next pull.",
-            "{name}, take a drink. We'll hold until you're ready.",
+        manaGroup = {
+            "Hold the line, everyone: mana break. Drink up before the next pull.",
+            "Anyone low on mana, take a drink. We'll hold until you're ready.",
         },
         manaHealerDrinking = {
             "We wait for {name} to drink. The Light rewards patience.",
@@ -172,9 +172,9 @@ Voices.DATA = {
             "Hold yer horses, I need a drink! Water this time, sadly.",
             "Me mana's drier than a Badlands well. Give me a moment to drink.",
         },
-        manaHealer = {
-            "Nobody pulls! {name} needs a drink, and I don't blame them.",
-            "{name}, wet yer whistle. We'll wait.",
+        manaGroup = {
+            "Nobody pulls! If yer mana's low, have a drink.",
+            "Mana break! Wet yer whistles, I'll wait.",
         },
         manaHealerDrinking = {
             "Hold up, lads, {name}'s havin' a drink. We wait.",
@@ -208,9 +208,9 @@ Voices.DATA = {
             "Elune grant me patience. I must drink before the next pull.",
             "My mana runs low. A moment of rest, please.",
         },
-        manaHealer = {
-            "{name} needs to drink. We wait under Elune's light.",
-            "{name}, rest and drink. The forest is patient, and so are we.",
+        manaGroup = {
+            "A moment to rest. If your mana runs low, drink under Elune's light.",
+            "Rest and drink, those who need mana. The forest is patient, and so are we.",
         },
         manaHealerDrinking = {
             "We rest while {name} drinks. The forest is patient, and so are we.",
@@ -244,9 +244,9 @@ Voices.DATA = {
             "Mana reserves critical! Initiating drink protocol.",
             "Recharging! Back in a moment.",
         },
-        manaHealer = {
-            "Pause the pulls: {name} needs to refuel!",
-            "{name}, time to recharge! Efficiency demands it.",
+        manaGroup = {
+            "Pause the pulls: mana users, time to refuel!",
+            "Mana break! Recharge if you're low. Efficiency demands it.",
         },
         manaHealerDrinking = {
             "Pause the pulls: {name} is refueling!",
@@ -280,9 +280,9 @@ Voices.DATA = {
             "Even an orc must drink. Wait.",
             "No mana, no fight. I drink, then we crush them.",
         },
-        manaHealer = {
-            "Nobody pulls! {name} needs a drink first.",
-            "We wait for {name}. A healer with no mana means a dead tank.",
+        manaGroup = {
+            "Nobody pulls! Low on mana? Drink first.",
+            "Mana break. Drink now, then we crush them.",
         },
         manaHealerDrinking = {
             "{name} is drinking. Nobody pulls.",
@@ -316,9 +316,9 @@ Voices.DATA = {
             "I need a drink. Water, sadly. Nothing stronger works anymore.",
             "My mana's gone. Give me a moment. I'm not going anywhere.",
         },
-        manaHealer = {
-            "{name} needs a drink. The dead can be patient.",
-            "{name}, drink up. I'd rather not die twice.",
+        manaGroup = {
+            "Mana break. Drink if you're low. The dead can be patient.",
+            "Low on mana? Drink up. I'd rather not die twice.",
         },
         manaHealerDrinking = {
             "We wait for {name} to drink. I'd rather not die twice.",
@@ -352,9 +352,9 @@ Voices.DATA = {
             "I must drink before the next hunt. Patience, friends.",
             "The Earth Mother asks for rest. I drink, then we go.",
         },
-        manaHealer = {
-            "{name} needs a drink. Patience, as the plains teach us.",
-            "{name}, rest and drink. The herd waits for its healer.",
+        manaGroup = {
+            "Mana break. Drink if you need it. Patience, as the plains teach us.",
+            "Low on mana? Rest and drink, friends. The herd waits.",
         },
         manaHealerDrinking = {
             "We rest while {name} drinks. The herd waits for its healer.",
@@ -388,9 +388,9 @@ Voices.DATA = {
             "Hold up, mon, I be needin' a drink!",
             "Me mana be gone. Gimme a moment, mon.",
         },
-        manaHealer = {
-            "{name}, time for a drink, mon. Nobody pull!",
-            "We wait for {name}, mon. De loa like a patient tank.",
+        manaGroup = {
+            "Mana break, mon! If you be low, have a drink. Nobody pull!",
+            "Drink up if you be needin' mana. De loa like a patient tank.",
         },
         manaHealerDrinking = {
             "Nobody pull! {name} be drinkin', mon.",
@@ -425,9 +425,9 @@ Voices.DATA = {
             "A brief pause: my mana needs replenishing. Prudence over haste.",
             "The scholars of Eldre'Thalas never fought on empty reserves. I'll drink first.",
         },
-        manaHealer = {
-            "{name} needs to drink. A sensible pause before the next pull.",
-            "{name}, please drink. Preparation over haste.",
+        manaGroup = {
+            "A sensible pause: anyone low on mana, please drink before the next pull.",
+            "Mana break. Please drink if you need to. Preparation over haste.",
         },
         manaHealerDrinking = {
             "We pause while {name} drinks. Preparation over haste.",
@@ -462,9 +462,9 @@ Voices.DATA = {
             "The winds are still, and so is my mana. A moment to drink.",
             "Let me drink before the next gust.",
         },
-        manaHealer = {
-            "{name}, drink and rest. The winds will keep.",
-            "Mana break: {name} needs a drink before the winds carry us on.",
+        manaGroup = {
+            "Mana break. Drink and rest if you need to. The winds will keep.",
+            "The winds can wait. If your mana is low, drink before they carry us on.",
         },
         manaHealerDrinking = {
             "Calm the winds, everyone: {name} is drinking.",
@@ -577,9 +577,8 @@ function Voices.Thanks(spellText, name)
     return Voices.Fill(Pick(Field(Voices.Current(), "thanks")), { spell = spellText, name = name })
 end
 
--- Mana break to the party: "self" (you need a drink) or "healer" (healerName needs one; drinking = they already are).
-function Voices.ManaBreak(kind, healerName, drinking)
-    local field = "manaSelf"
-    if kind == "healer" and healerName then field = drinking and "manaHealerDrinking" or "manaHealer" end
-    return Voices.Fill(Pick(Field(Voices.Current(), field)), { name = healerName })
+-- Mana break to the party: "self" (you need a drink), "drinking" (healerName is drinking) or "group" (whoever is low).
+local MANA_FIELDS = { self = "manaSelf", group = "manaGroup", drinking = "manaHealerDrinking" }
+function Voices.ManaBreak(kind, healerName)
+    return Voices.Fill(Pick(Field(Voices.Current(), MANA_FIELDS[kind])), { name = healerName })
 end

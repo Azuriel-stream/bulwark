@@ -39,7 +39,7 @@ marking keys again under Keybindings > AddOns > Bulwark.
 | `/bwk alerts status` | show the Alerts settings |
 | `/bwk audit lock\|unlock\|reset` | lock, unlock (drag) or reset the Audit tiles |
 | `/bwk audit scan\|dump\|status\|voice` | scan now, list your auras with spell IDs, show what's checked, preview your chat messages |
-| `/bwk audit mana [self\|healer\|status]` | announce a mana break (the healer if Bulwark knows one, else you), or say why nothing is shown |
+| `/bwk audit mana [self\|status]` | announce a mana break (for the group, or yourself), or say why nothing is shown |
 | `/bwk audit carrot` | say why the Carrot on a Stick tile is or isn't shown |
 | `/bwk mark announce\|plan\|status` | post the kill order, print the pack plan, show status |
 | `/bwk mark select clear`, `/bwk mark overlay` | clear the Shift-hover selection, toggle planned icons |
@@ -98,7 +98,8 @@ all good. Each tile shows the live buff and timer even in combat.
   until you're back to 90% or you pull. Next to it, the **healer's** name and mana appear by themselves when their
   mana drops below the threshold, and stay while they drink. Forever hides other players' mana from addons, so
   Bulwark never sees the number: that prompt can't be clicked, and the **Announce mana break** key (Key Bindings >
-  AddOns > Bulwark) or `/bwk audit mana` posts the message. The healer is the group finder's healer role, else the
+  AddOns > Bulwark) or `/bwk audit mana` posts a message: if the healer is
+  drinking it says so, otherwise it calls a break for anyone low on mana. The healer is the group finder's healer role, else the
   only Priest, Druid, Shaman or Paladin, else the player you pick on Audit > Mana break. Not in raids: the raid
   leader calls mana breaks there.
 - **Carrot on a Stick:** mounted with the Carrot in your bags, a green tile puts it into the trinket slot you choose

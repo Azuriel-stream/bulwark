@@ -479,8 +479,8 @@ NS:AddPage(area.key, {
         local previewBtn = Kit.Button(key, L["AUDIT_MANA_PREVIEW_BTN"], 160, function()
             NS:Print(L["AUDIT_MANA_PREVIEW_HEAD"])
             print("  - " .. NS.AuditVoices.ManaBreak("self"))
-            print("  - " .. NS.AuditVoices.ManaBreak("healer", MB.healerName or L["MANA_SAMPLE_HEALER"]))
-            print("  - " .. NS.AuditVoices.ManaBreak("healer", MB.healerName or L["MANA_SAMPLE_HEALER"], true))
+            print("  - " .. NS.AuditVoices.ManaBreak("group"))
+            print("  - " .. NS.AuditVoices.ManaBreak("drinking", MB.healerName or L["MANA_SAMPLE_HEALER"]))
         end)
         previewBtn:SetPoint("TOPLEFT", 14, -62)
         Note(key, L["AUDIT_MANA_KEY_NOTE"], 186, -66, 440)
@@ -609,7 +609,7 @@ NS:AddPage(area.key, {
 area.commandHelp = {
     "|cffffd160/bwk audit|r lock||unlock||reset  " .. L["HELP_AUDIT_TILES"],
     "|cffffd160/bwk audit|r scan||dump||status||voice  " .. L["HELP_AUDIT_TOOLS"],
-    "|cffffd160/bwk audit mana|r [self||healer||status||probe]  " .. L["HELP_AUDIT_MANA"],
+    "|cffffd160/bwk audit mana|r [self||status||probe]  " .. L["HELP_AUDIT_MANA"],
     "|cffffd160/bwk audit carrot|r  " .. L["HELP_AUDIT_CARROT"],
     "|cffffd160/bwk carrot off|r  " .. L["HELP_CARROT_OFF"],
 }
@@ -638,8 +638,8 @@ local function VoicePreview()
     if shown == 0 then print("  " .. L["AUDIT_VOICE_NONE"]) end
     print("  - " .. Voices.Thanks(Utils.SpellChatName(1243), "Thalindra"))
     print("  - " .. Voices.ManaBreak("self"))
-    print("  - " .. Voices.ManaBreak("healer", NS.AuditManaBreak.healerName or "Thalindra"))
-    print("  - " .. Voices.ManaBreak("healer", NS.AuditManaBreak.healerName or "Thalindra", true))
+    print("  - " .. Voices.ManaBreak("group"))
+    print("  - " .. Voices.ManaBreak("drinking", NS.AuditManaBreak.healerName or "Thalindra"))
 end
 
 function area.command(args)
@@ -667,7 +667,7 @@ function area.command(args)
         elseif not NS:IsAreaRunning("audit") then
             NS:Print(L["AUDIT_NOT_RUNNING"])
         else
-            NS.AuditManaBreak.Announce((sub == "self" or sub == "healer") and sub or nil)
+            NS.AuditManaBreak.Announce(sub == "self" and "self" or nil)
         end
     elseif cmd == "carrot" then
         NS.AuditCarrot.Command(args:match("^%S+%s*(.*)$"))
