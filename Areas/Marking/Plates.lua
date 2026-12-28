@@ -245,11 +245,22 @@ end
 local ZONE_RETRY, ZONE_SETTLE = 1, 10
 local enteredAt, outsideZone, zoneTimer = 0, nil, nil
 
+-- Forever's own dungeons: the zone text is only the area you came in at ("Terrace Overlook" in The Shaper's Terrace, "The
+-- Cave" in Blackmaw Hold), so there the instance's name is used, and mobs saved under such an area move to it.
+local FOREVER_MAPS = 2900      -- their map IDs start above this; the classic ones end at 533
+
 local function RefreshZone()
     local before, zone = Plates.zone, GetRealZoneText() or ""
     Plates.inInstance = IsInInstance() == true
+    -- The instance's map ID keys Data/InstanceMobs.lua (8th return; no secret annotation in the docs).
+    local ok, instanceID, instanceName = pcall(function() return select(8, GetInstanceInfo()), (GetInstanceInfo()) end)
+    Plates.instanceID = ok and Utils.Safe(instanceID, "number", nil) or nil
+    instanceName = ok and Utils.Safe(instanceName, "string", nil) or nil
     if not Plates.inInstance then
         if zone ~= "" then outsideZone = zone end
+    elseif (Plates.instanceID or 0) > FOREVER_MAPS and instanceName and instanceName ~= "" then
+        if MK.MobDB and MK.db then MK.MobDB.MoveToInstance(instanceName, Plates.instanceID, zone ~= outsideZone and zone or nil) end
+        zone = instanceName
     elseif zone == outsideZone and GetTime() - enteredAt < ZONE_SETTLE then
         zone = ""
     end
@@ -260,9 +271,6 @@ local function RefreshZone()
             RefreshZone()
         end)
     end
-    -- The instance's map ID keys Data/InstanceMobs.lua (8th return; no secret annotation in the docs).
-    local ok, instanceID = pcall(function() return select(8, GetInstanceInfo()) end)
-    Plates.instanceID = ok and Utils.Safe(instanceID, "number", nil) or nil
     if MK.MobDB then MK.MobDB.RememberInstance() end
     if zone ~= before then Changed() end     -- the plan and the recorder use the zone's entries
 end

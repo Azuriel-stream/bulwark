@@ -75,6 +75,33 @@ function MobDB.RememberInstance()
     if data and known then data.instanceID = id end
 end
 
+-- Moves what was saved for this instance under other names to `to` (Plates.RefreshZone): zones with its map ID, and `area`,
+-- the zone text there, if it has no ID yet. A mob in both keeps the choice under `to`, else gets the other one.
+function MobDB.MoveToInstance(to, instanceID, area)
+    local all, moved = MK.db.mobs, nil
+    for zone, data in pairs(all) do
+        if zone ~= to and (data.instanceID == instanceID or (zone == area and not data.instanceID)) then
+            moved = moved or {}
+            moved[#moved + 1] = zone
+        end
+    end
+    for _, zone in ipairs(moved or {}) do
+        local target = MK:GetZoneMobs(to)
+        for name, entry in pairs(all[zone].names or {}) do
+            local kept = target.names[name]
+            if kept then
+                kept.choice = kept.choice or entry.choice
+                for _, level in ipairs(entry.levels or {}) do MobDB.NoteLevel(kept, level) end
+            else
+                target.names[name] = entry
+            end
+        end
+        target.instanceID = instanceID
+        all[zone] = nil
+    end
+    if moved then MK:Fire("MOBDB_CHANGED") end
+end
+
 -- Entries of a zone as rows { key = name, entry, label }, A-Z.
 function MobDB:Entries(zone)
     local data = MK.db.mobs[zone]

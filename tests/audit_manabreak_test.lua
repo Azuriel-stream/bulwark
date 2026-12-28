@@ -226,34 +226,6 @@ return function(sim, t)
 
     t.eq(#p.errors, 0, "paladin run: no errors: " .. (p.errors[1] and p.errors[1].err or ""))
 
-    ------------------------------------------------------------------ field tests: the key asks about what it just posted
-    local f = t.fresh(function(s) party(s, 50) end)
-    f:Slash("/bwk tests on")
-    settle(f)
-    f:Advance(20)
-    local function asked() local pop, id = f.env.Bulwark.FieldTests:GetPopup(); return pop and pop:IsShown() and id or nil, pop end
-    f:Slash("/bwk audit mana self")
-    f:Advance(30)
-    t.ok(asked() ~= "mana-group" and asked() ~= "mana-drinking", "your own line asks neither question")
-    f.env.BWK_ManaBreakButton:Click()
-    f:Advance(30)
-    local id, pop = asked()
-    t.eq(id, "mana-group", "healer not drinking: the group question")
-    local q = pop.question:GetText()
-    t.ok(q:find(f.chat[#f.chat].msg, 1, true) and q:find("Lumen wasn't drinking", 1, true), "quotes the line, names the healer: " .. q)
-    pop.answers[1]:Click()
-    f.units.party1.auras = { H.Aura(1137, "Drink") }
-    f:Fire("UNIT_AURA", "party1", { isFullUpdate = true }); f:Advance(1)
-    f.env.BWK_ManaBreakButton:Click()
-    f:Advance(30)
-    id, pop = asked()
-    t.eq(id, "mana-drinking", "healer drinking: the other question")
-    t.ok(pop.question:GetText():find(f.chat[#f.chat].msg, 1, true), "quotes the line")
-    pop.answers[1]:Click()
-    local res = f.env.BulwarkDB.fieldTests.results
-    t.ok(res["mana-group"].status == "pass" and res["mana-drinking"].status == "pass", "both recorded")
-    t.eq(#f.errors, 0, "field test run: no errors: " .. (f.errors[1] and f.errors[1].err or ""))
-
     ------------------------------------------------------------------ voices: every voice has all three pools
     local V = w.env.Bulwark.AuditVoices
     for key, voice in pairs(V.DATA) do

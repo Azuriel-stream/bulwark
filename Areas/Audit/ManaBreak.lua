@@ -378,9 +378,6 @@ function MB.Announce(kind)
     lastSent = now
     local text = Voices.ManaBreak(kind, healerName)
     C_ChatInfo.SendChatMessage(text, "PARTY")
-    if kind ~= "self" then
-        NS.FieldTests:Saw(kind == "drinking" and "mana-drinking" or "mana-group", { text = text, healer = healerName })
-    end
 end
 
 -- Key binding target: works whether or not anything is shown.

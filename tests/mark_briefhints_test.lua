@@ -157,6 +157,26 @@ return function(_, t)
     t.ok(not vineText:find("Tankard", 1, true) and not vineText:find("Grasping Vines", 1, true), "nobody is sent to kick it: " .. vineText)
     t.eq(castsDM("Eldreth Phantasm")[17831].damage, 0, "Call of the Grave's first tick comes after 60 s: no danger")
 
+    -- The Shaper's Terrace and Scholomance (recorded combat log): boss notes, and data for mobs only that log knows.
+    local function notes(map, name, id, ability, text)
+        sim.spells[id] = ability
+        local entry = B.FindEntry(name, map)
+        local lines = B.BuildLines({ { name = name, count = 1, boss = entry.boss == true,
+            spells = B.MobSpells(entry, function(spell) return hints[map][name][spell] end) } })
+        t.contains(lines, ability .. " %(" .. name .. "%): " .. text, name .. " note")
+    end
+    local SHAPER, SCHOLO = 3001, 289
+    notes(SHAPER, "Vitrix", 1312870, "Poison Shock", "Hits a player and everyone within 10 yards")
+    notes(SHAPER, "Snowtalon", 1310514, "Howling Blast", "Hits the tank and everyone within 8 yards")
+    notes(SHAPER, "Bolt", 15588, "Thunderclap", "Hits everyone within 10 yards")
+    notes(SHAPER, "Venomridge", 1310365, "Poison Bolt Volley", "Hits the whole group")
+    notes(SHAPER, "Tor'Rel", 1287756, "Fiery Talons", "Stacks on the tank")
+    notes(SCHOLO, "Darkmaster Gandling", 17950, "Shadow Portal", "Sends one player alone")
+    notes(SCHOLO, "Doctor Theolen Krastinov", 8269, "Enrage", "Enrages at half health")
+    t.ok(MK.MobMelee[SHAPER]["Tor'Rel"] > MK.MobMelee[SHAPER]["Izha'Rel"], "melee strength from the log")
+    t.eq(MK.MobHealth[SHAPER]["Ravasaur Juvenile"], 1.7, "health from the log: the client's cache doesn't have it")
+    t.ok(MK.MobHealth[ROL]["Broodwidow"], "a mob the client dropped from its cache stays known")
+
     -- Page: mechanic rows with the hint's note as the grey placeholder.
     local rows = B.AbilityRows(ROL)
     local row
