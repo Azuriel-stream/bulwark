@@ -1312,6 +1312,7 @@ MK.BriefingHints = {
 [289]={ -- Scholomance
 ["Darkmaster Gandling"]={[17950]={flags={"important"},note="Sends one player alone into a side room with 3 undead, sometimes the healer."}},
 ["Doctor Theolen Krastinov"]={[8269]={flags={"tank","healer"},note="Enrages at half health: hits the tank for up to 1,250."}},
+["Scholomance Occultist"]={["@Dark Shade"]={flags={"important"},note="At low health it turns into a Dark Shade, immune to physical attacks: casters finish it."}},
 },
 [329]={ -- Stratholme
 ["Baron Rivendare"]={["@Raise Dead"]={flags={"important"},note="Raises 6 skeletons: kill them within 12 s, or they die to heal him."}},

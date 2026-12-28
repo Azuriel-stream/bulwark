@@ -173,6 +173,10 @@ return function(_, t)
     notes(SHAPER, "Tor'Rel", 1287756, "Fiery Talons", "Stacks on the tank")
     notes(SCHOLO, "Darkmaster Gandling", 17950, "Shadow Portal", "Sends one player alone")
     notes(SCHOLO, "Doctor Theolen Krastinov", 8269, "Enrage", "Enrages at half health")
+    -- Ordinary mob, but nobody can finish it with weapons (user's exception to "no notes for trash", 2026-12-28).
+    local occultist = { { name = "Scholomance Occultist", count = 2, boss = false,
+        spells = B.MobSpells(B.FindEntry("Scholomance Occultist", SCHOLO), function(id) return hints[SCHOLO]["Scholomance Occultist"][id] end) } }
+    t.contains(B.BuildLines(occultist), "Dark Shade %(Scholomance Occultist%): At low health it turns", "Occultist note")
     t.ok(MK.MobMelee[SHAPER]["Tor'Rel"] > MK.MobMelee[SHAPER]["Izha'Rel"], "melee strength from the log")
     t.eq(MK.MobHealth[SHAPER]["Ravasaur Juvenile"], 1.7, "health from the log: the client's cache doesn't have it")
     t.ok(MK.MobHealth[ROL]["Broodwidow"], "a mob the client dropped from its cache stays known")
