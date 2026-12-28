@@ -35,10 +35,11 @@ return function(_, t)
     local only = { stun = "no", immune = "logs", "18327;cc;1500;tmpl;0;0;A1D" }
     local lines, mobs = Lines(only, { tank, aldric, lumen }, "Baroness Anastari")
     t.eq(lines[1], "[Bulwark] Dispel: Silence (Baroness Anastari) -> Lumen (Dispel Magic), healer first, backup Aldric (Cleanse)", "who + backup")
-    t.eq(#lines, 1, "no Can't interrupt line on top")
+    t.eq(#lines, 1, "nothing else")
     t.ok(B.Worth(mobs), "worth a tile")
     t.eq(Lines(only, { tank, aldric })[1], "[Bulwark] Dispel: Silence (Mob) -> Aldric (Cleanse), healer first", "one dispeller: no backup")
-    t.eq(Lines(only, { tank, mage })[1], "[Bulwark] Can't interrupt: Silence (Mob)", "nobody can remove it: the warning")
+    lines, mobs = Lines(only, { tank, mage })
+    t.ok(#lines == 0 and not B.Worth(mobs), "nobody can remove it: not mentioned, no tile")
 
     -- 3. Class and level.
     local function first(members, dtype) local d = B.Dispellers(members, dtype)[1]; return d and d.short .. " " .. d.spell end
@@ -78,7 +79,7 @@ return function(_, t)
     t.eq(B.BuildLines(mobs)[1], "[Bulwark] Dispel: Ghoul Plague (A), Ghoul Plague (B) -> Lumen (Cure Disease)", "grouped")
 
     -- 7. The page: Silence offers dispel, no must; Magistrate Barthilas (instants only) has nothing left in the short list.
-    t.eq(table.concat(B.Choices(silence), " "), "warn dispel info ignore", "choices for Silence")
+    t.eq(table.concat(B.Choices(silence), " "), "dispel info ignore", "choices for Silence")
     local listed = {}
     for _, r in ipairs(B.AbilityRows(STRAT, true)) do listed[r.mob] = true end
     t.ok(listed["Baroness Anastari"] and not listed["Magistrate Barthilas"], "Anastari listed, Barthilas not")

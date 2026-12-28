@@ -86,15 +86,22 @@ return function(_, t)
     page.showAll:Click()
     t.contains({ page.rows[1].mob:GetText() }, "Earthborer", "all: first row is a mob without anything to do")
 
+    -- "warn" choices saved before 2026-12-28 become info at login: their note is still posted.
+    B.Overrides()["Old Mob"] = { [15754] = { prio = "warn", note = "Cleave: stand behind" }, [9532] = { prio = "should" } }
+    B.DropWarn()
+    local old = B.Overrides()["Old Mob"]
+    t.ok(old[15754].prio == "info" and old[15754].note == "Cleave: stand behind" and old[9532].prio == "should", "warn became info, note kept")
+    B.Overrides()["Old Mob"] = nil
+
     -- Only choices that can work: an instant can't be a must, only a removable debuff can be dispelled.
     local P = MK.Abilities.ParseSpell
     local function choices(s) return table.concat(B.Choices(P(s)), " ") end
     t.eq(choices("11986;heal;3000;allyhp;24;24;"), "must should info ignore", "a cast")
-    t.eq(choices("15754;dmg;0;combat;7;17;"), "warn info ignore", "an instant (Cleave)")
-    t.eq(choices("17105;debuff;0;combat;7;17;2"), "warn dispel info ignore", "an instant curse")
+    t.eq(choices("15754;dmg;0;combat;7;17;"), "info ignore", "an instant (Cleave)")
+    t.eq(choices("17105;debuff;0;combat;7;17;2"), "dispel info ignore", "an instant curse")
     t.eq(table.concat(B.Choices({ id = "@Patrol", kind = "note", cast = 0 }), " "), "info ignore", "a mechanic")
     local cleave = P("15754;dmg;0;combat;7;17;")
-    t.eq((B.Priority(cleave, nil, { prio = "must" })), "warn", "a must saved on Cleave earlier: nobody told to interrupt it")
+    t.eq((B.Priority(cleave, nil, { prio = "must" })), "info", "a must saved on Cleave earlier: nobody told to interrupt it")
     local mobs = { { name = "Baron", count = 1, spells = B.MobSpells({ "15754;dmg;0;combat;7;17;" }, function() return nil, { prio = "must" } end) } }
     B.Assign(mobs, { { short = "Tankard", tank = true, class = "WARRIOR", level = 60,
                        kit = B.KitFor("WARRIOR", 60, { known = function() return true end, shield = true }) } })

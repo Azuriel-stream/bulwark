@@ -39,14 +39,14 @@ return function(_, t)
     end
     local WEBS = "[Bulwark] Interrupt: Crypt Beast: Encasing Webs -> "
     t.eq(Brief({ talented })[1], WEBS .. "Tankard (Concussion Blow)", "you alone")
-    t.eq(Brief({ plain })[1], "[Bulwark] Can't interrupt: Encasing Webs (Crypt Beast)", "not learned: not suggested")
-    t.eq(Brief({ plain, other })[1], "[Bulwark] Can't interrupt: Encasing Webs (Crypt Beast)", "nor for another warrior")
+    t.eq(#Brief({ plain }), 0, "not learned: not suggested")
+    t.eq(#Brief({ plain, other }), 0, "nor for another warrior")
     t.eq(Brief({ pally, rogue, talented })[1], WEBS .. "Tankard (Concussion Blow), then Vex (Kidney Shot), then Aldric (Hammer of Justice)",
         "you first, then the others by cooldown")
     t.eq(Brief({ plain, rogue })[1], WEBS .. "Vex (Kidney Shot)", "a rogue takes it when you can't")
     local lines, left = Brief({ talented, rogue, pally, Member("Zed", "ROGUE") })
     t.ok(lines[1]:find("then Vex %(Kidney Shot%), then Zed %(Kidney Shot%)$") ~= nil and #left == 2, "2 backups at most: " .. lines[1])
-    t.ok(not table.concat(lines, "\n"):find("Can.t interrupt"), "covered: no heads-up: " .. table.concat(lines, " / "))
+    t.ok(not table.concat(lines, "\n", 2):find("Encasing Webs", 1, true), "named once: " .. table.concat(lines, " / "))
     t.eq(Brief({ talented, rogue }, 2)[1], "[Bulwark] Interrupt: 2x Crypt Beast: Encasing Webs -> Tankard (Concussion Blow), Vex (Kidney Shot)",
         "two of them: one stunner each")
 
@@ -58,18 +58,19 @@ return function(_, t)
     lines = Brief({ talented, rogue }, 1, { Healer(), Healer() })
     t.ok(lines[1]:find("Vex (Kick)", 1, true) and not lines[1]:find("Kidney", 1, true), "the rogue kicks the second healer: " .. lines[1])
 
-    -- 4. One mob with a kickable and a stun-only cast: two entries, nothing left as a heads-up.
+    -- 4. One mob with a kickable and a stun-only cast: two entries.
     local mobs = { { name = "Twin", count = 1, spells = B.MobSpells({ "11986;heal;3000;allyhp;24;24;", "4962;cc;2000;range;11;15;N" }) } }
     B.Assign(mobs, { talented, pally })
     lines = B.BuildLines(mobs)
     t.eq(lines[1], "[Bulwark] Interrupt: Twin: Healing Wave -> Tankard (Shield Bash); Twin: Encasing Webs -> Tankard (Concussion Blow), then Aldric (Hammer of Justice)",
         "kick and stuns named apart")
-    t.eq(#lines, 1, "no heads-up")
+    t.eq(#lines, 1, "nothing else")
+    t.ok(B.Worth(mobs), "worth a tile")
 
     -- 5. A mob immune to stuns: nobody is asked.
     mobs = { { name = "Rock", count = 1, spells = B.MobSpells({ stun = "no", "4962;cc;2000;range;11;15;N" }) } }
     B.Assign(mobs, { talented, rogue, pally })
-    t.eq(B.BuildLines(mobs)[1], "[Bulwark] Can't interrupt: Encasing Webs (Rock)", "immune to stuns: a heads-up")
+    t.eq(#B.BuildLines(mobs), 0, "immune to stuns: not mentioned")
 
     -- 6. Roster reads your spellbook.
     local me

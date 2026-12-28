@@ -29,13 +29,13 @@ return function(_, t)
         for _, s in ipairs(A.Spells((B.FindEntry(mob, map)))) do if s.id == id then return s end end
     end
 
-    -- 1. The user's pack: the tank keeps the Medic, nobody gets the Officer, his heal is announced.
+    -- 1. The user's pack: the tank keeps the Medic, nobody gets the Officer, and his heal isn't mentioned.
     local text = Brief(BRD, { "Anvilrage Captain", "Anvilrage Footman", "Anvilrage Guardsman", "Anvilrage Medic", "Anvilrage Officer" })
     t.ok(text:find("Interrupt: Anvilrage Medic: Heal, Prayer of Healing -> Tankard (Shield Bash)", 1, true) ~= nil, "tank on the Medic: " .. text)
-    t.ok(text:find("Can't interrupt: Holy Light (Anvilrage Officer)", 1, true) ~= nil, "the Officer's heal is a heads-up")
+    t.ok(not text:find("Holy Light", 1, true), "the Officer's heal: nobody can stop it, not mentioned")
     t.ok(text:find("Aldric", 1, true) == nil, "the paladin isn't asked to stun")
     local holy = Get(BRD, "Anvilrage Officer", 13952)
-    t.ok(holy.unstoppable and not A.Stoppable(holy) and B.DefaultPriority(holy) == "warn", "his Holy Light: nothing stops it")
+    t.ok(holy.unstoppable and not A.Stoppable(holy) and B.DefaultPriority(holy) == "info", "his Holy Light: nothing stops it")
     t.eq(MK.MobAbilities[BRD]["Anvilrage Officer"].stun, "yes", "the Officer himself is still stunnable")
     t.ok(Get(BRD, "Anvilrage Marshal", 15493).kicked, "the Marshal's Holy Light stays kickable")
 
@@ -45,7 +45,7 @@ return function(_, t)
         { 90, "Mechanized Guardian", 11820 } }) do
         local net = Get(m[1], m[2], m[3])
         t.ok(net and net.quick and B.DefaultPriority(net) == "ignore", m[2] .. ": net ignored")
-        t.eq(B.Choices(net)[1], "warn", m[2] .. ": can't be set to interrupt")
+        t.eq(B.Choices(net)[1], "info", m[2] .. ": can't be set to interrupt")
         t.ok(not Brief(m[1], { m[2] }):find("Net", 1, true), m[2] .. ": no net in the message")
     end
     t.ok(Brief(BRS, { "Quartermaster Zigris" }):find("Stun Bomb -> Aldric (Hammer of Justice)", 1, true) ~= nil,
@@ -60,7 +60,7 @@ return function(_, t)
         t.ok(s and s.anyhit and s.channel and B.DefaultPriority(s) == "ignore", m[2] .. ": ignored")
         t.ok(A.Describe(s):find("any hit stops it", 1, true) ~= nil, "description: " .. A.Describe(s))
         t.eq(Brief(m[1], { m[2] }), "", m[2] .. ": nothing to say")
-        t.ok(not A.Stoppable(s) and B.Choices(s)[1] == "warn", m[2] .. ": can't be set to interrupt")
+        t.ok(not A.Stoppable(s) and B.Choices(s)[1] == "info", m[2] .. ": can't be set to interrupt")
     end
 
     -- 4. Bosses kicks never worked on: no kick, and no stun for Anub'shiah's Banish (her logged stun was immune).

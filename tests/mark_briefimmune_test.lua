@@ -47,22 +47,21 @@ return function(_, t)
     local mixed = { immune = "db", "11986;heal;3000;allyhp;24;24;", "9532;dmg;3000;combat;5;20;K" }
     t.ok(A.Kickable(A.Spells(mixed)[1]), "flag K on any cast disproves it too")
 
-    -- 4. An immune mob's heal: never a kicker, a heads-up; a stunner takes it.
+    -- 4. An immune mob's heal: never a kicker; a stunner takes it.
     local healer = { immune = "db", "11986;heal;3000;allyhp;24;24;" }
     t.ok(A.Describe(A.Spells(healer)[1]):find("can't be kicked|r$") ~= nil, "same wording for the database's immunity")
-    t.eq(Lines("Priest", healer, { Tank() })[1], "[Bulwark] Can't interrupt: Healing Wave (Priest)", "heads-up line")
+    t.eq(#Lines("Priest", healer, { Tank() }), 0, "nobody can stop it: not mentioned")
     local pally = { short = "Aldric", kit = B.KitFor("PALADIN", 60) }
     t.eq(Lines("Priest", healer, { Tank(), pally })[1], "[Bulwark] Interrupt: Priest: Healing Wave -> Aldric (Hammer of Justice)",
         "the stunner takes it")
 
-    -- 5. Immune to stuns too (logs: every stun on Anastari says "immune"): a heads-up, also with a paladin around.
+    -- 5. Immune to stuns too (logs: every stun on Anastari says "immune"): nothing to do, also with a paladin around.
     sim.spells[18327] = "Silence"
     local anastari = MK.MobAbilities[STRAT]["Baroness Anastari"]
     t.eq(anastari.stun, "no", "data: Anastari immune to stuns")
     t.ok(A.Describe(Get(A.Spells(anastari), 18327)):find("can't be kicked or stunned", 1, true) ~= nil, "description says both")
     local lines = Lines("Baroness Anastari", anastari, { Tank(), pally })   -- pally has no class here: nobody to remove it
-    t.eq(lines[1], "[Bulwark] Can't interrupt: Silence (Baroness Anastari)", "nobody assigned to her Silence")
-    t.eq(#lines, 1, "nothing else for her")
+    t.eq(#lines, 0, "nobody assigned to her Silence, nothing said")
     -- Kickable but not stunnable: the kicker, never the stunner.
     local nostun = { stun = "no", "11986;heal;3000;allyhp;24;24;" }
     t.eq(Lines("Priest", nostun, { pally })[1], "[Bulwark] Best effort: Healing Wave", "a stunner isn't assigned")

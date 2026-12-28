@@ -48,16 +48,16 @@ return function(_, t)
         return { { name = "Terrorhowl", count = 1, spells = B.MobSpells(howlEntry) } }
     end
 
-    -- 4. Frightening Howl: without a shaman the old behaviour (stunner, else heads-up); with one, the totem.
+    -- 4. Frightening Howl: without a shaman the old behaviour (stunner, else nothing); with one, the totem.
     local mobs = pack()
     B.Assign(mobs, { tank, rogue })
-    t.eq(B.BuildLines(mobs)[1], "[Bulwark] Can't interrupt: Frightening Howl (Terrorhowl)", "no shaman: heads-up")
+    t.eq(#B.BuildLines(mobs), 0, "no shaman: nobody can do anything, no line")
 
     mobs = pack()
     local left = B.Assign(mobs, { tank, rogue, pally, sham })
     local lines = B.BuildLines(mobs)
     t.eq(lines[1], "[Bulwark] Tremor Totem -> Rainclaw: Frightening Howl (Terrorhowl)", "shaman: Tremor Totem line")
-    t.eq(#lines, 1, "no Interrupt / Can't interrupt line for it")
+    t.eq(#lines, 1, "no Interrupt line for it")
     t.eq(#mobs[1].assigned, 0, "the paladin's stun isn't spent on it")
     t.eq(#left, 4, "everyone stays free (the shaman can still interrupt)")
     t.ok(B.Worth(mobs), "worth a tile")

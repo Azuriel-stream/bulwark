@@ -26,12 +26,22 @@ Tile.current = nil        -- { mobs, lines, text, label } of the briefing the ti
 -- Pure part
 -- =========================================================================
 
+-- A must someone here can stop or remove (after Assign). A kickable one always counts: without a kicker it's best effort.
+local function Doable(mob, item)
+    if not item.spell.nokick or item.dispel then return true end
+    local name = Briefing.SpellName(item.spell.id)
+    for _, n in ipairs(#(mob.assigned or {}) > 0 and mob.covers or {}) do if n == name then return true end end
+    for _, n in ipairs(#(mob.backup or {}) > 0 and mob.stunNames or {}) do if n == name then return true end end
+    return false
+end
+
 -- Worth a tile: a mob with a must cast or a fear a shaman's Tremor Totem covers (item.totem, after Assign), or a boss
--- with anything listed (its should goes to the tank). Debuffs to remove only count when they take a player out: a tile for
+-- with anything to say (its should goes to the tank; a cast without a note that nobody can stop says nothing). Debuffs to remove only count when they take a player out: a tile for
 -- every slowing poison would be noise (the line is still posted with the rest).
 local function WorthItem(mob, item)
-    return item.prio == "must" or item.prio == "warn" or item.totem or mob.boss
-        or (item.spell.kind == "cc" and (item.dispel or item.prio == "dispel") and Abilities.Interruptible(item.spell))
+    if item.prio == "must" and Doable(mob, item) or item.totem then return true end
+    if mob.boss and (item.prio == "should" or item.dispel or (item.note and item.note ~= "")) then return true end
+    return item.spell.kind == "cc" and item.dispel ~= nil and Abilities.Interruptible(item.spell)
 end
 
 function Briefing.Worth(mobs)
@@ -243,6 +253,7 @@ function Tile.Status()
 end
 
 function Tile:OnInitialize()
+    Briefing.DropWarn()
     MK:On("PLAN_CHANGED", Queue)
     MK:On("MOB_LEARNED", Queue)
     MK:On("SETUP_CHANGED", Queue)

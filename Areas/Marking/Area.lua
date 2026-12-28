@@ -288,7 +288,7 @@ local COL_SPELL_W, COL_DEFAULT_W, COL_YOURS_W = 170, 64, 104
 local briefData = {}   -- [row index] = AbilityRows item (plain table, see rowData)
 local briefPage
 local PRIO_TEXT_COLOR = { must = "ffff5555", should = "ffffd100", info = "ff66ccff", ignore = "ff9d9d9d",
-                          warn = "ffff9933", dispel = "ffcc88ff" }
+                          dispel = "ffcc88ff" }
 local SEEN_MARK = " |TInterface\\RaidFrame\\ReadyCheck-Ready:12|t"   -- seen in play (tooltip says how)
 
 local function PrioText(prio)

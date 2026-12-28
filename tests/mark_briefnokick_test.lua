@@ -1,5 +1,5 @@
 -- Briefing: casts kicks can't stop (flag N, from the game's SpellCategories data; kb references.md §5f).
--- A must one goes to a stunner, else a "Can't interrupt:" heads-up line; a should one is dropped (nobody can kick it).
+-- A must one goes to a stunner, else it isn't mentioned (user 2026-12-28); a should one is dropped (nobody can kick it).
 -- Krol'dok Stronghold (3039): Terrorhowl's Frightening Howl (2 s fear, 60 yd, N) and War Handler Ashka's
 -- Command: Kill! hint (user 2026-11-19).
 local H = require("mark_helpers")
@@ -43,15 +43,18 @@ return function(_, t)
     local left = B.Assign(mobs, { tank, rogue })
     local lines = B.BuildLines(mobs)
     t.eq(#mobs[1].assigned, 0, "no kicker is given the Howl")
-    t.eq(lines[1], "[Bulwark] Can't interrupt: Frightening Howl (Terrorhowl)", "heads-up line instead")
-    t.eq(#lines, 1, "no Interrupt / Best effort line for it")
+    t.eq(#lines, 0, "nobody can stop it: no line at all")
+    t.ok(not B.Worth(mobs), "and no tile")
+    mobs[1].spells[1].note = "Fear: back to the wall."
+    t.eq(B.BuildLines(mobs)[1], "[Bulwark] Note: Frightening Howl (Terrorhowl): Fear: back to the wall.", "a note is still posted")
     t.eq(#left, 2, "tank and rogue stay free")
 
     mobs = pack()
     B.Assign(mobs, { tank, rogue, pally })
     lines = B.BuildLines(mobs)
     t.eq(lines[1], "[Bulwark] Interrupt: Terrorhowl: Frightening Howl -> Aldric (Hammer of Justice)", "the stunner takes it")
-    t.eq(#lines, 1, "covered: no heads-up line")
+    t.eq(#lines, 1, "nothing else")
+    t.ok(B.Worth(mobs), "a stunner has it: worth a tile")
 
     -- A paladin tank stuns it themselves.
     local palTank = { short = "Shieldy", tank = true, kit = B.KitFor("PALADIN", 43) }
@@ -70,12 +73,18 @@ return function(_, t)
     t.ok(mobs[1].assigned[1] == tank and mobs[2].assigned[1] == pally, "tank on the heal, stun on the Howl")
     t.eq(#mobs[1].assigned, 1, "the rogue isn't needed")
 
-    -- A mob with a kickable and a kick-proof must: the kicker covers the kickable one, the other is a heads-up.
+    -- A mob with a kickable and a kick-proof must: the kicker covers the kickable one, the other isn't mentioned.
     mobs = { { name = "Twin Caster", count = 1, spells = B.MobSpells({ "11986;heal;3000;allyhp;24;24;", "1282071;cc;2000;wcl;0;0;AN" }) } }
     B.Assign(mobs, { tank })
     lines = B.BuildLines(mobs)
     t.eq(lines[1], "[Bulwark] Interrupt: Twin Caster: Healing Wave -> Tankard (Shield Bash)", "kicker covers the heal only")
-    t.eq(lines[2], "[Bulwark] Can't interrupt: Frightening Howl (Twin Caster)", "the Howl is a heads-up")
+    t.eq(#lines, 1, "the Howl isn't mentioned")
+
+    -- A pack with only best effort casts next to it: no tile because of the Howl.
+    mobs = { { name = "Terrorhowl", count = 1, spells = B.MobSpells(howlEntry) },
+        { name = "Bolter", count = 1, spells = B.MobSpells({ "9532;dmg;3000;combat;5;20;" }) } }
+    B.Assign(mobs, { tank })
+    t.ok(#B.BuildLines(mobs) == 1 and not B.Worth(mobs), "best effort only: no tile")
 
     -- 4. War Handler Ashka: Command: Kill! as a tank hint (info, note posted).
     local ashka = MK.MobAbilities[KROLDOK]["War Handler Ashka"]

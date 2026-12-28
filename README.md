@@ -201,11 +201,11 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
   first (Earth Shock, Kick, Pummel, Shield Bash, Counterspell), stuns (Hammer of Justice, Bash) only when nobody else
   is free. Other players' interrupts come from their class and level; yours from your spellbook and shield.
 - **Casts kicks can't stop** (the game's own spell data says so): a heal or crowd control goes to a stun if someone
-  has one, otherwise it's listed under *Can't interrupt* so the group knows it's coming; other such casts are left out.
+  has one; other such casts are left out. What nobody in the group can stop or remove isn't posted at all, unless it has a note.
   Your own Concussion Blow comes first if you have learned it (Bulwark can't know it of other warriors), then up to two others
   as *then X*, since stuns have long cooldowns: a rogue's Kidney Shot, Hammer of Justice, Bash.
   A cast that stuns everyone around the moment it starts (Landslide's Summon Shardlings in Maraudon) can't be stopped
-  even by a stun: it's always a heads-up, never assigned. The same goes for a heal cast under the mob's own immunity shield
+  even by a stun: it's never assigned. The same goes for a heal cast under the mob's own immunity shield
   (Anvilrage Officer). Nets thrown in half a second (Hooked Net) are left out: nobody can react in time.
 - **Channels any hit ends** (Rebuild, Mend Dragon) are left out too: just hit the mob.
 - **Mobs immune to interrupts** (Baron Rivendare) are treated the same way, whatever they cast. Bulwark knows them from

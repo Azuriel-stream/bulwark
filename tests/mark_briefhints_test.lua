@@ -154,7 +154,7 @@ return function(_, t)
     local one = { { name = "Tendris Warpwood", count = 1, boss = true, spells = B.MobSpells(vines, function() end) } }
     B.Assign(one, { { short = "Tankard", tank = true, kit = B.KitFor("WARRIOR", 60, { known = function(ids) return ids[1] == 72 end, shield = true }) } })
     local vineText = table.concat(B.BuildLines(one), "\n")
-    t.ok(not vineText:find("Tankard", 1, true) and vineText:find("Can't interrupt", 1, true), "nobody is sent to kick it: " .. vineText)
+    t.ok(not vineText:find("Tankard", 1, true) and not vineText:find("Grasping Vines", 1, true), "nobody is sent to kick it: " .. vineText)
     t.eq(castsDM("Eldreth Phantasm")[17831].damage, 0, "Call of the Grave's first tick comes after 60 s: no danger")
 
     -- Page: mechanic rows with the hint's note as the grey placeholder.
