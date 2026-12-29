@@ -53,6 +53,15 @@ return function(_, t)
     t.ok((row1.text:GetText() or ""):find("(off)", 1, true), "row reads off")
     t.ok((hud.title.text:GetText() or ""):find("1 off", 1, true), "title counts off marks")
     t.ok(hud.allOn:IsShown(), "All on button appears")
+    t.eq(hud.allOn:GetLabel(), "All on", "our own button")
+    local fill, edge
+    local setFill, setEdge = hud.allOn.bg.SetColorTexture, hud.allOn.edges[1].SetColorTexture
+    hud.allOn.bg.SetColorTexture = function(self, ...) fill = (...); return setFill(self, ...) end
+    hud.allOn.edges[1].SetColorTexture = function(self, _, _, _, a) edge = a; return setEdge(self, _, _, _, a) end
+    hud.allOn:GetScript("OnEnter")(hud.allOn)
+    t.ok(fill == env.Bulwark.Kit.C.buttonHover[1] and edge == 1, "it lights up under the mouse: the tooltip doesn't replace that")
+    hud.allOn:GetScript("OnLeave")(hud.allOn)
+    t.ok(fill == env.Bulwark.Kit.C.button[1] and edge < 1, "and goes back")
     t.eq(env.BWK_Mark1:GetAttribute("marker"), 7, "the caster now gets cross")
     for i = 1, 8 do
         t.ok(env.BWK_CycleButton:GetAttribute("cyc" .. i) ~= 8, "cycle key never hands out skull")

@@ -145,12 +145,9 @@ local function CreateHUD()
         function() return L["HUD_LOCK_DESC"] end)
     f.lock = lock
 
-    local allOn = CreateFrame("Button", "Bulwark_MarkHUDAllOn", title, "UIPanelButtonTemplate")
-    allOn:SetSize(56, 18)
+    local allOn = NS.Kit.SmallButton(title, L["HUD_ALL_ON"], 44, function() MK.Team:AllOn() end)
     allOn:SetPoint("RIGHT", lock, "LEFT", -3, 0)
-    allOn:SetText(L["HUD_ALL_ON"])
-    allOn:SetScript("OnClick", function() MK.Team:AllOn() end)
-    Tooltip(allOn, function() return L["HUD_ALL_ON"] end, function() return L["HUD_ALL_ON_DESC"] end)
+    NS.Kit.Tooltip(allOn, L["HUD_ALL_ON"], L["HUD_ALL_ON_DESC"])    -- not Tooltip(): that replaces the button's hover
     f.allOn = allOn
 
     f.headers = {}

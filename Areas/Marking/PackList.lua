@@ -262,11 +262,8 @@ local function CreateList()
     list.bg:SetColorTexture(0, 0, 0, 0.35)
     list.title = list:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     list.title:SetPoint("TOPLEFT", 6, -4)
-    list.reset = CreateFrame("Button", "Bulwark_PackListReset", list, "UIPanelButtonTemplate")
-    list.reset:SetSize(56, 18)
-    list.reset:SetPoint("TOPRIGHT", -3, -1)
-    list.reset:SetText(L["PL_RESET"])
-    list.reset:SetScript("OnClick", function() PackList:Reset() end)
+    list.reset = Kit.SmallButton(list, L["PL_RESET"], 44, function() PackList:Reset() end)
+    list.reset:SetPoint("TOPRIGHT", -3, -2)
     list.rows = {}
     for i = 1, MAX_ROWS do list.rows[i] = CreateRow(i) end
     list:SetScript("OnHide", function()

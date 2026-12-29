@@ -196,6 +196,14 @@ function Kit.Button(parent, text, width, onClick)
     return b
 end
 
+-- The same button, small enough for a 20 px title bar (Marking HUD, pack list).
+function Kit.SmallButton(parent, text, width, onClick)
+    local b = Kit.Button(parent, text, width, onClick)
+    b:SetHeight(16)
+    b.label:SetFont(FontFile(), 10, "")
+    return b
+end
+
 -- "Are you sure?" for everything that deletes saved data (user, 2026-12-27). Our own frame, not a StaticPopup: addon popups taint
 -- Blizzard's shared popup frames. One at a time; onYes runs only on the yes button. Esc, Cancel, another page or closing
 -- the window: nothing happens.
