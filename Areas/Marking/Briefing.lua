@@ -29,7 +29,8 @@ local OUT_OF_FIGHT = Abilities.OUT_OF_FIGHT
 local KIND_WEIGHT = { heal = 6, cc = 5, summon = 4, buff = 3, dmg = 2, dot = 2, debuff = 2, knock = 1 }
 local SHOULD_CAST = 2000   -- ms: a damage/debuff cast this long is worth a kick when someone is free
 
--- Default priority from the data alone. must: interruptible heal or crowd control. should: any other interruptible
+-- Default priority from the data alone. must: interruptible heal or crowd control, or a summon that brings an elite (user,
+-- 2026-12-29: Blackhand Summoner's adds hit as hard as the mobs you pulled). should: any other interruptible
 -- cast of 2 s or more, or channelled. ignore: instant, passive, or only outside the fight.
 function Briefing.DefaultPriority(spell)
     local debuff = spell.worthDispel and spell.dispel and "dispel" or nil   -- what's left when it can't be stopped
@@ -47,6 +48,7 @@ function Briefing.DefaultPriority(spell)
     if spell.kind == "heal" or spell.kind == "cc" then
         return Abilities.Stoppable(spell) and "must" or debuff or "info"
     end
+    if spell.summons and spell.summons.elite and Abilities.Stoppable(spell) then return "must" end
     if spell.nokick then return debuff or "ignore" end
     if spell.channel or spell.cast >= SHOULD_CAST or spell.kicked then return "should" end   -- kicked: groups stop it in logs
     return debuff or "ignore"

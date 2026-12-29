@@ -126,8 +126,8 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   naming the marked mobs (`Kill order: {skull} Searing Blade Cultist > {cross} Searing Blade Enforcer`). Saved per
   character.
 - **Kill order:** the mob that hurts your group most for the health it takes to kill it dies first, melee or caster. Danger is what
-  its casts do in a 20-second fight (a cast you can kick counts half, a cleave counts for the extra players it hits) plus how
-  hard it swings. Healers get a bonus, because they keep the others alive. Mobs that die in seconds come last, so they don't
+  its casts do in a 20-second fight (a cast you can kick counts half, a cleave counts for the extra players it hits, a summon you can stop
+  counts for the mobs it brings) plus how hard it swings. Healers get a bonus, because they keep the others alive. Mobs that die in seconds come last, so they don't
   waste a mark. The mob's level doesn't matter.
 - **Bosses** come last: the other mobs in the pull die first (Kill last still comes after them).
 - **Mobs without data** (open world, some Forever dungeons, or a mob Bulwark can't tell yet): they rate like the average of the
@@ -197,12 +197,13 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
 [Bulwark] Note: Curse of Weakness (Jergosh the Invoker): Curse on the tank: remove it.
 ```
 
-- **What matters:** heals and crowd control with a cast time are *must*; other casts of 2 seconds or more are *should*
+- **What matters:** heals and crowd control with a cast time are *must*, and so are casts that summon an elite (Blackhand
+  Summoner); other casts, weaker summons included, of 2 seconds or more are *should*
   (best effort), the most damaging first; curated hints and your own choices on the Briefing page change that.
 - **Who interrupts:** you (the tank) take the most important cast; then one player per caster, fastest interrupt
   first (Earth Shock, Kick, Pummel, Shield Bash, Counterspell), stuns (Hammer of Justice, Bash) only when nobody else
   is free. Other players' interrupts come from their class and level; yours from your spellbook and shield.
-- **Casts kicks can't stop** (the game's own spell data says so): a heal or crowd control goes to a stun if someone
+- **Casts kicks can't stop** (the game's own spell data says so): a heal, crowd control or an elite's summoning goes to a stun if someone
   has one; other such casts are left out. What nobody in the group can stop or remove isn't posted at all, unless it has a note.
   Your own Concussion Blow comes first if you have learned it (Bulwark can't know it of other warriors), then up to two others
   as *then X*, since stuns have long cooldowns: a rogue's Kidney Shot, Hammer of Justice, Bash.

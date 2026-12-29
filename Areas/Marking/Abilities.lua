@@ -42,6 +42,7 @@ function Abilities.ParseSpell(s)
         tremor = flags:find("F", 1, true) ~= nil, arg = tonumber(arg),
         healsOthers = flags:find("O", 1, true) ~= nil, strikesAround = flags:find("W", 1, true) ~= nil,
         mindControl = flags:find("M", 1, true) ~= nil, damage = tonumber(damage) or 0,
+        summons = kind == "summon" and MK.Summons and MK.Summons[id] or nil,    -- { mob, elite, n, melee, health }
     }
 end
 
@@ -132,29 +133,43 @@ Abilities.OUT_OF_FIGHT = { ooc = true, spawn = true, death = true, home = true, 
 -- twice at most (the data's timers promise more casts than the logs show); one without a timer once. A cast a kick stops counts half.
 -- Of the formulas tried on the recorded pulls this one came close to the best and needs no odd numbers (kb/addons/Bulwark.md).
 local FIGHT, MAX_CASTS, KICKED_SHARE = 20, 2, 0.5
-function Abilities.Danger(entry)
+-- Melee lands at about 40 % on a tank in plate (Stratholme combat log).
+local PLATE_SHARE = 0.4
+
+-- What one cast of a summon adds: the danger of the mobs it brings, their casts too when the data has them here (not what they
+-- summon themselves).
+local function SummonDanger(spell, instanceID)
+    local s = spell.summons
+    local own = instanceID and MK.MobAbilities[instanceID] and MK.MobAbilities[instanceID][s.mob]
+    return (s.n or 1) * ((s.melee or 0) * FIGHT * PLATE_SHARE + (own and Abilities.Danger(own) or 0))
+end
+
+-- instanceID: also counts what its casts summon (user, 2026-12-29: Blackhand Summoner brings two full elites). Only casts that
+-- can be stopped: an instant one is out before the kill order matters.
+function Abilities.Danger(entry, instanceID)
     local sum, counted = 0, {}
     for _, spell in ipairs(Abilities.Spells(entry)) do
-        if spell.damage > 0 and not counted[spell.id] and not Abilities.OUT_OF_FIGHT[spell.trigger] then
+        local damage = spell.damage
+        if instanceID and spell.summons and Abilities.Stoppable(spell) then damage = damage + SummonDanger(spell, instanceID) end
+        if damage > 0 and not counted[spell.id] and not Abilities.OUT_OF_FIGHT[spell.trigger] then
             counted[spell.id] = true
             local every = (spell.rmin + spell.rmax) / 2
             local casts = every > 0 and math.min(math.max(FIGHT / every, 1), MAX_CASTS) or 1
-            sum = sum + spell.damage * casts * (Abilities.Kickable(spell) and KICKED_SHARE or 1)
+            sum = sum + damage * casts * (Abilities.Kickable(spell) and KICKED_SHARE or 1)
         end
     end
     return sum
 end
 
--- Danger by name: its casts plus its melee. Melee (MK.MobMelee: damage per second before armour, so the same scale whoever it
--- hits) lands at about 40 % on a tank in plate (Stratholme combat log). 0 = unknown, or it doesn't hurt.
+-- Danger by name: its casts, what they summon, and its melee (MK.MobMelee: damage per second before armour, so the same scale
+-- whoever it hits). 0 = unknown, or it doesn't hurt.
 -- Second return: is its melee known? Without it the number says too little to compare the mob with others.
-local PLATE_SHARE = 0.4
 -- Only by the data of this instance: the same name elsewhere can be another mob (Spider).
 function Abilities.DangerOf(name, instanceID)
     local melee = MK.MobMelee and MK.MobMelee[instanceID] and MK.MobMelee[instanceID][name]
     local entry, _, where = Abilities.Find(name, instanceID)
     if where ~= instanceID then entry = nil end
-    return math.floor(Abilities.Danger(entry) + (melee or 0) * FIGHT * PLATE_SHARE + 0.5), melee ~= nil
+    return math.floor(Abilities.Danger(entry, instanceID) + (melee or 0) * FIGHT * PLATE_SHARE + 0.5), melee ~= nil
 end
 
 -- How much health it has compared with other mobs of its level (3 = an ordinary elite, 1 = an ordinary mob), or nil.
@@ -227,7 +242,7 @@ function Abilities.Describe(spell)
     if type(spell.id) == "string" then   -- a curated mechanic (Briefing hints): no spell behind it
         return spell.id:gsub("^@", "") .. ": " .. L["ABIL_KIND_note"]
     end
-    local parts = { L["ABIL_KIND_" .. spell.kind] }
+    local parts = { spell.summons and spell.summons.elite and L["ABIL_SUMMON_ELITE"] or L["ABIL_KIND_" .. spell.kind] }
     if spell.channel then
         parts[#parts + 1] = L["ABIL_CHANNEL"]
     elseif spell.cast > 0 then
