@@ -255,9 +255,13 @@ these values, so the pages keep the last ones).
   Paladins also see spell power enchants (their threat stat: Mystic armor kits, Necklace - Spell Power, Weapon -
   Revelation...), with the spell power in the tooltip; other classes don't.
   Tick enchants to put them on the Enchant list. Item-level and level requirements are respected (armor kits need
-  item level 15-45, Zul'Gurub idols level 60).
+  item level 15-45), and so are class and faction. Enchants from raids that aren't open yet (Zul'Gurub, Naxxramas)
+  aren't suggested. For enchants you can't buy (arcanums, shoulder mantles) the tooltip says so, with the quest or
+  vendor, what to hand in and what it costs.
 - **Enchant list:** the enchants you ticked and the mats they still need, have/need counted over bags and bank.
-  An enchant drops off once it's on the item. **Track on screen** shows the mats in a quest-tracker style list
+  An enchant drops off once it's on the item. For a quest reward such as an arcanum, the list shows what the quest
+  takes instead. Things nobody can sell are marked "can't be bought" (hover for where to get them) and never go to
+  Auctionator. **Track on screen** shows the mats in a quest-tracker style list
   that greys each line out once you have enough (drag its title to move it, shift-click a line to link the item).
   **With [Auctionator](https://www.curseforge.com/wow/addons/auctionator) installed** (optional, never required): what
   the missing mats cost (the cheaper of the last auction house scan and a vendor that sells them), each enchant's cost in

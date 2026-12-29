@@ -1,5 +1,6 @@
 local ADDON_NAME, NS = ...
 local Enchants = NS.Enchants
+local L = NS.L
 
 -- Gear audit (kb/addons/Bulwark-Utilities.md "Idea: Gear audit"): which gear to check (a saved Equipment Manager set,
 -- or what is worn when it matches no set), the purpose the user gave that set, and a verdict per slot.
@@ -181,6 +182,20 @@ function Gear.SourceBySpell(spell)
     return bySpell[spell]
 end
 
+-- Where an item nobody can sell comes from (bound enchant items and their bound turn-ins), nil for anything tradable.
+local boundFrom
+function Gear.BoundFrom(itemID)
+    if not boundFrom then
+        boundFrom = {}
+        local data = NS.EnchantData or {}
+        for _, src in ipairs(data.sources or {}) do
+            if src.bound then boundFrom[src.item] = src.where or L["BOUND_UNKNOWN"] end
+        end
+        for id, where in pairs(data.turnins or {}) do boundFrom[id] = where end
+    end
+    return boundFrom[itemID]
+end
+
 local function PickKey(setKey, slot) return setKey .. ":" .. slot end
 
 function Gear.GetPick(setKey, slot)
@@ -201,12 +216,13 @@ end
 
 -- Picks with their state, and the summed mats of the ones still to do.
 -- picks = { { key, set (key), slot, src, done } } (done = the item in that slot already has the enchant: not counted)
--- mats = { { item, need } } in Gear.SortMats order; item sources count the item itself once.
+-- mats = { { item, need } } in Gear.SortMats order. An item that applies the enchant counts itself once; one from a quest
+-- counts what the quest takes instead, until the player has the reward.
 function Gear.ShoppingList()
     local setByKey = {}
     for _, s in ipairs(Gear.Sets()) do setByKey[s.key] = s end
     local itemsBySet = {}
-    local picks, need = {}, {}
+    local picks, need, spare = {}, {}, {}        -- spare[itemID] = quest rewards owned, not yet used by a pick
     for key, p in pairs(NS.char.gear.picks) do
         local src = type(p) == "table" and Gear.SourceBySpell(p.spell)
         if src then
@@ -219,11 +235,16 @@ function Gear.ShoppingList()
             end
             picks[#picks + 1] = entry
             if not entry.done then
-                if src.item then
+                local parts = src.reagents
+                if src.needs then
+                    spare[src.item] = spare[src.item] or Gear.Have(src.item)
+                    if spare[src.item] > 0 then spare[src.item] = spare[src.item] - 1 else parts = src.needs end
+                end
+                if not parts then
                     need[src.item] = (need[src.item] or 0) + 1
                 else
-                    for i = 1, #(src.reagents or {}), 2 do
-                        local id, n = src.reagents[i], src.reagents[i + 1]
+                    for i = 1, #parts, 2 do
+                        local id, n = parts[i], parts[i + 1]
                         need[id] = (need[id] or 0) + n
                     end
                 end

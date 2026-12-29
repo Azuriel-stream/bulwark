@@ -32,7 +32,8 @@ local REQ = {
     weapon = function(item) return item.classID == 2 end,
 }
 
--- Can this source go on the item in this slot, for a player of this level and class (NS.playerClass)?
+-- Can this source go on the item in this slot, for a player of this level, class (NS.playerClass) and faction? Items
+-- from a raid that isn't open on Forever (src.closed) never fit: nobody can get them.
 function Enchants.Fits(src, slot, item, level)
     local inSlot = false
     for _, s in ipairs(src.slots) do
@@ -43,6 +44,8 @@ function Enchants.Fits(src, slot, item, level)
     if src.minIlvl and not (item.ilvl and item.ilvl >= src.minIlvl) then return false end
     if src.reqLevel and not (level and level >= src.reqLevel) then return false end
     if src.classes and not src.classes[NS.playerClass] then return false end
+    if src.closed then return false end
+    if src.faction and UnitFactionGroup("player") ~= src.faction then return false end
     return true
 end
 

@@ -120,6 +120,17 @@ return function(sim, t)
     t.ok(has(E.ForSlot(s, MAINHAND, twoHand, nil), 2646), "2H Agility fits a two-hander")
     t.ok(not has(E.ForSlot(s, MAINHAND, oneHand, nil), 2646), "2H Agility does not fit a one-hander")
     t.ok(has(E.ForSlot(s, MAINHAND, oneHand, nil), 2564), "Weapon - Agility fits a one-hander")
+    -- Zul'Gurub and Naxxramas aren't open on Forever: their enchants are never offered. Opened here for the level and
+    -- class checks below.
+    local head = { classID = 4, subClassID = 4, equipLoc = "INVTYPE_HEAD", ilvl = 60 }
+    t.ok(not has(E.ForSlot(s, HEAD, head, nil), 2583), "Presence of Might: Zul'Gurub is closed, not offered")
+    t.ok(not has(E.ForSlot(s, 3, { classID = 4, subClassID = 4, equipLoc = "INVTYPE_SHOULDER", ilvl = 60 }, nil), 2716),
+        "Fortitude of the Scourge: Naxxramas is closed, not offered")
+    t.ok(has(E.ForSlot(s, HEAD, head, nil), 2545), "Arcanum of Protection: Dire Maul, offered")
+    local closed = {}
+    for _, src in ipairs(data.sources) do
+        if src.closed then closed[src] = src.closed; src.closed = nil end
+    end
     t.ok(has(E.ForSlot(s, HEAD, { classID = 4, subClassID = 4, equipLoc = "INVTYPE_HEAD", ilvl = 60 }, nil), 2583),
         "Presence of Might at level 60")
     t.ok(not has(E.ForSlot(snap({ level = 50 }), HEAD, { classID = 4, subClassID = 4, equipLoc = "INVTYPE_HEAD", ilvl = 60 }, nil), 2583),
@@ -143,6 +154,18 @@ return function(sim, t)
             end
         end
         NS.playerClass = before
+    end
+    for src, raid in pairs(closed) do src.closed = raid end
+
+    -- Faction: Fiery Blaze Enchantment is the reward of an Alliance quest
+    do
+        local faction = "Alliance"
+        local real = sim.env.UnitFactionGroup
+        sim.env.UnitFactionGroup = function() return faction, faction end
+        t.ok(has(E.ForSlot(s, MAINHAND, oneHand, nil), 36), "Alliance: Fiery Blaze offered")
+        faction = "Horde"
+        t.ok(not has(E.ForSlot(s, MAINHAND, oneHand, nil), 36), "Horde: not offered")
+        sim.env.UnitFactionGroup = real
     end
 
     -- Item level: Heavy Armor Kit (8484) is "only usable on items level 15 and above" [data] (ItemLevelMin = $ecim)

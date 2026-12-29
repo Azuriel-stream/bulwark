@@ -61,6 +61,8 @@ local function Line(i)
         if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.item)) then
             GameTooltip:SetText(self.text:GetText() or "", 1, 1, 1)
         end
+        local bound = NS.GearAudit.BoundFrom(self.item)
+        if bound then GameTooltip:AddLine(bound, 1, 1, 1, true) end
         GameTooltip:AddLine(L["TRACKER_TIP_LINK"], C.muted[1], C.muted[2], C.muted[3], true)
         GameTooltip:Show()
     end)

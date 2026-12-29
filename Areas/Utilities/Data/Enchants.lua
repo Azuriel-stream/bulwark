@@ -6,7 +6,10 @@
 -- sources: spell (applies the enchant), enchant, slots (equipment slot IDs), req (item the slot must hold:
 --   shield/holdable/2h/weapon/ranged), origin (vanilla/forever), reagents {itemID, count, ...} for recipes or
 --   item = the item that applies it (reqLevel = player level it needs), minIlvl = lowest item level it can go on,
---   classes = the only classes that can use the item (none: every class).
+--   classes = the only classes that can use the item (none: every class), bound = can't be bought or traded:
+--   quest / where = how to get it, needs = what to hand in {itemID, count, ...}, fee = copper it costs there,
+--   faction = the only one that can get it, closed = the raid it needs isn't open on Forever (not suggested).
+-- turnins[itemID]: where a turn-in that can't be bought comes from.
 -- quality[itemID]: item quality of mats and enchanting items (list order: best quality first).
 local ADDON_NAME, NS = ...
 NS.EnchantData = {
@@ -142,40 +145,40 @@ NS.EnchantData = {
         [8721] = { proc = true },  -- Recovery
     },
     sources = {
-        { spell = 22844, enchant = 2544, slots = { 1, 7 }, origin = "vanilla", item = 18330 },  -- Arcanum of Focus
-        { spell = 22846, enchant = 2545, slots = { 1, 7 }, origin = "vanilla", item = 18331 },  -- Arcanum of Protection
-        { spell = 24161, enchant = 2585, slots = { 1, 7 }, origin = "vanilla", item = 19784, reqLevel = 60, classes = { ROGUE = true } },  -- Death's Embrace
-        { spell = 24162, enchant = 2586, slots = { 1, 7 }, origin = "vanilla", item = 19785, reqLevel = 60, classes = { HUNTER = true } },  -- Falcon's Call
-        { spell = 24165, enchant = 2589, slots = { 1, 7 }, origin = "vanilla", item = 19788, reqLevel = 60, classes = { WARLOCK = true } },  -- Hoodoo Hex
-        { spell = 28163, enchant = 2682, slots = { 1, 7 }, origin = "vanilla", item = 22636, reqLevel = 55 },  -- Ice Guard
-        { spell = 15389, enchant = 1503, slots = { 1, 7 }, origin = "vanilla", item = 11642 },  -- Lesser Arcanum of Constitution
-        { spell = 15394, enchant = 1505, slots = { 1, 7 }, origin = "vanilla", item = 11644 },  -- Lesser Arcanum of Resilience
-        { spell = 15391, enchant = 1504, slots = { 1, 7 }, origin = "vanilla", item = 11643 },  -- Lesser Arcanum of Tenacity
-        { spell = 15397, enchant = 1506, slots = { 1, 7 }, origin = "vanilla", item = 11645 },  -- Lesser Arcanum of Voracity
-        { spell = 15402, enchant = 1508, slots = { 1, 7 }, origin = "vanilla", item = 11647 },  -- Lesser Arcanum of Voracity
-        { spell = 15400, enchant = 1507, slots = { 1, 7 }, origin = "vanilla", item = 11646 },  -- Lesser Arcanum of Voracity
-        { spell = 24149, enchant = 2583, slots = { 1, 7 }, origin = "vanilla", item = 19782, reqLevel = 60, classes = { WARRIOR = true } },  -- Presence of Might
-        { spell = 24164, enchant = 2588, slots = { 1, 7 }, origin = "vanilla", item = 19787, reqLevel = 60, classes = { MAGE = true } },  -- Presence of Sight
-        { spell = 28161, enchant = 2681, slots = { 1, 7 }, origin = "vanilla", item = 22635, reqLevel = 55 },  -- Savage Guard
-        { spell = 28165, enchant = 2683, slots = { 1, 7 }, origin = "vanilla", item = 22638, reqLevel = 55 },  -- Shadow Guard
-        { spell = 24160, enchant = 2584, slots = { 1, 7 }, origin = "vanilla", item = 19783, reqLevel = 60, classes = { PALADIN = true } },  -- Syncretist's Sigil
-        { spell = 24163, enchant = 2587, slots = { 1, 7 }, origin = "vanilla", item = 19786, reqLevel = 60, classes = { SHAMAN = true } },  -- Vodouisant's Vigilant Embrace
+        { spell = 22844, enchant = 2544, slots = { 1, 7 }, origin = "vanilla", item = 18330, bound = true, quest = "Libram of Focus", where = "Lorekeeper Lydros, Dire Maul library (after the quest Elven Legends in Feralas)", needs = { 18333, 1, 18335, 1, 14344, 4, 12753, 2 } },  -- Arcanum of Focus
+        { spell = 22846, enchant = 2545, slots = { 1, 7 }, origin = "vanilla", item = 18331, bound = true, quest = "Libram of Protection", where = "Lorekeeper Lydros, Dire Maul library (after the quest Elven Legends in Feralas)", needs = { 18334, 1, 18335, 1, 14344, 2, 12735, 1 } },  -- Arcanum of Protection
+        { spell = 24161, enchant = 2585, slots = { 1, 7 }, origin = "vanilla", item = 19784, reqLevel = 60, classes = { ROGUE = true }, bound = true, quest = "Death's Embrace", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Friendly)", needs = { 22637, 1, 19814, 1 }, closed = "Zul'Gurub" },  -- Death's Embrace
+        { spell = 24162, enchant = 2586, slots = { 1, 7 }, origin = "vanilla", item = 19785, reqLevel = 60, classes = { HUNTER = true }, bound = true, quest = "Falcon's Call", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Friendly)", needs = { 22637, 1, 19816, 1 }, closed = "Zul'Gurub" },  -- Falcon's Call
+        { spell = 24165, enchant = 2589, slots = { 1, 7 }, origin = "vanilla", item = 19788, reqLevel = 60, classes = { WARLOCK = true }, bound = true, quest = "Hoodoo Hex", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Friendly)", needs = { 22637, 1, 19819, 1 }, closed = "Zul'Gurub" },  -- Hoodoo Hex
+        { spell = 28163, enchant = 2682, slots = { 1, 7 }, origin = "vanilla", item = 22636, reqLevel = 55, bound = true, quest = "The Ice Guard", where = "Mataus the Wrathcaster, Light's Hope Chapel, Eastern Plaguelands (came with Naxxramas in Classic: may not be there yet)", needs = { 22524, 10 }, fee = 300000 },  -- Ice Guard
+        { spell = 15389, enchant = 1503, slots = { 1, 7 }, origin = "vanilla", item = 11642, bound = true, quest = "Libram of Constitution", where = "Mathredis Firestar, Flame Crest, Burning Steppes", needs = { 11733, 1, 11754, 1, 8411, 1, 11952, 4 }, fee = 300000 },  -- Lesser Arcanum of Constitution
+        { spell = 15394, enchant = 1505, slots = { 1, 7 }, origin = "vanilla", item = 11644, bound = true, quest = "Libram of Resilience", where = "Mathredis Firestar, Flame Crest, Burning Steppes", needs = { 11736, 1, 11754, 1, 11751, 1, 11567, 4 }, fee = 300000 },  -- Lesser Arcanum of Resilience
+        { spell = 15391, enchant = 1504, slots = { 1, 7 }, origin = "vanilla", item = 11643, bound = true, quest = "Libram of Tenacity", where = "Mathredis Firestar, Flame Crest, Burning Steppes", needs = { 11734, 1, 11754, 1, 11753, 1, 11564, 4 }, fee = 300000 },  -- Lesser Arcanum of Tenacity
+        { spell = 15397, enchant = 1506, slots = { 1, 7 }, origin = "vanilla", item = 11645, bound = true, quest = "Libram of Voracity", where = "Mathredis Firestar, Flame Crest, Burning Steppes", needs = { 11737, 1, 11754, 1, 11951, 4, 11563, 4 }, fee = 300000 },  -- Lesser Arcanum of Voracity
+        { spell = 15402, enchant = 1508, slots = { 1, 7 }, origin = "vanilla", item = 11647, bound = true, quest = "Libram of Voracity", where = "Mathredis Firestar, Flame Crest, Burning Steppes", needs = { 11737, 1, 11754, 1, 11951, 4, 11563, 4 }, fee = 300000 },  -- Lesser Arcanum of Voracity
+        { spell = 15400, enchant = 1507, slots = { 1, 7 }, origin = "vanilla", item = 11646, bound = true, quest = "Libram of Voracity", where = "Mathredis Firestar, Flame Crest, Burning Steppes", needs = { 11737, 1, 11754, 1, 11951, 4, 11563, 4 }, fee = 300000 },  -- Lesser Arcanum of Voracity
+        { spell = 24149, enchant = 2583, slots = { 1, 7 }, origin = "vanilla", item = 19782, reqLevel = 60, classes = { WARRIOR = true }, bound = true, quest = "Presence of Might", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Friendly)", needs = { 22637, 1, 19813, 1 }, closed = "Zul'Gurub" },  -- Presence of Might
+        { spell = 24164, enchant = 2588, slots = { 1, 7 }, origin = "vanilla", item = 19787, reqLevel = 60, classes = { MAGE = true }, bound = true, quest = "Presence of Sight", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Friendly)", needs = { 22637, 1, 19818, 1 }, closed = "Zul'Gurub" },  -- Presence of Sight
+        { spell = 28161, enchant = 2681, slots = { 1, 7 }, origin = "vanilla", item = 22635, reqLevel = 55, bound = true, quest = "The Savage Guard", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Honored)", needs = { 18331, 1 }, closed = "Zul'Gurub" },  -- Savage Guard
+        { spell = 28165, enchant = 2683, slots = { 1, 7 }, origin = "vanilla", item = 22638, reqLevel = 55, bound = true, quest = "The Shadow Guard", where = "Mataus the Wrathcaster, Light's Hope Chapel, Eastern Plaguelands (came with Naxxramas in Classic: may not be there yet)", needs = { 22524, 10 }, fee = 300000 },  -- Shadow Guard
+        { spell = 24160, enchant = 2584, slots = { 1, 7 }, origin = "vanilla", item = 19783, reqLevel = 60, classes = { PALADIN = true }, bound = true, quest = "Syncretist's Sigil", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Friendly)", needs = { 22637, 1, 19815, 1 }, closed = "Zul'Gurub" },  -- Syncretist's Sigil
+        { spell = 24163, enchant = 2587, slots = { 1, 7 }, origin = "vanilla", item = 19786, reqLevel = 60, classes = { SHAMAN = true }, bound = true, quest = "Vodouisant's Vigilant Embrace", where = "Zanza the Restless, Zul'Gurub (Zandalar Tribe: Friendly)", needs = { 22637, 1, 19817, 1 }, closed = "Zul'Gurub" },  -- Vodouisant's Vigilant Embrace
         { spell = 1249059, enchant = 904, slots = { 2 }, origin = "forever", reagents = { 11175, 2, 11178, 2, 11176, 6, 249410, 4, 249430, 2 } },  -- Enchant Necklace - Agility
         { spell = 1249060, enchant = 925, slots = { 2 }, origin = "forever", reagents = { 11175, 8, 11178, 2, 11176, 2, 249409, 2, 249430, 2 } },  -- Enchant Necklace - Deflection
         { spell = 1249058, enchant = 8219, slots = { 2 }, origin = "forever", reagents = { 11175, 3, 11178, 2, 11176, 4, 249391, 4, 249424, 4 } },  -- Enchant Necklace - Healing Power
         { spell = 1249057, enchant = 8218, slots = { 2 }, origin = "forever", reagents = { 11175, 5, 11178, 2, 11176, 8, 249409, 2, 249430, 2 } },  -- Enchant Necklace - Spell Power
         { spell = 1249019, enchant = 856, slots = { 2 }, origin = "forever", reagents = { 11175, 4, 11178, 2, 11176, 10, 249410, 4, 249425, 4 } },  -- Enchant Necklace - Strength
-        { spell = 22598, enchant = 2485, slots = { 3 }, origin = "vanilla", item = 18171 },  -- Arcane Mantle of the Dawn
-        { spell = 22599, enchant = 2488, slots = { 3 }, origin = "vanilla", item = 18182 },  -- Chromatic Mantle of the Dawn
-        { spell = 22593, enchant = 2483, slots = { 3 }, origin = "vanilla", item = 18169 },  -- Flame Mantle of the Dawn
-        { spell = 29480, enchant = 2716, slots = { 3 }, origin = "vanilla", item = 23549, reqLevel = 60 },  -- Fortitude of the Scourge
-        { spell = 22594, enchant = 2484, slots = { 3 }, origin = "vanilla", item = 18170 },  -- Frost Mantle of the Dawn
-        { spell = 29483, enchant = 2717, slots = { 3 }, origin = "vanilla", item = 23548, reqLevel = 60 },  -- Might of the Scourge
-        { spell = 22597, enchant = 2486, slots = { 3 }, origin = "vanilla", item = 18172 },  -- Nature Mantle of the Dawn
-        { spell = 29467, enchant = 2721, slots = { 3 }, origin = "vanilla", item = 23545, reqLevel = 60 },  -- Power of the Scourge
-        { spell = 22596, enchant = 2487, slots = { 3 }, origin = "vanilla", item = 18173 },  -- Shadow Mantle of the Dawn
-        { spell = 24422, enchant = 2606, slots = { 3 }, origin = "vanilla", item = 20077 },  -- Zandalar Signet of Might
-        { spell = 24421, enchant = 2605, slots = { 3 }, origin = "vanilla", item = 20076 },  -- Zandalar Signet of Mojo
+        { spell = 22598, enchant = 2485, slots = { 3 }, origin = "vanilla", item = 18171, bound = true, where = "Sold by the Argent Dawn quartermaster, Light's Hope Chapel (Revered), after the quest Mantles of the Dawn (10 Argent Dawn Valor Tokens)", fee = 100000 },  -- Arcane Mantle of the Dawn
+        { spell = 22599, enchant = 2488, slots = { 3 }, origin = "vanilla", item = 18182, bound = true, where = "Sold by the Argent Dawn quartermaster, Light's Hope Chapel (Exalted), after the quest Chromatic Mantle of the Dawn (25 Argent Dawn Valor Tokens)", fee = 400000 },  -- Chromatic Mantle of the Dawn
+        { spell = 22593, enchant = 2483, slots = { 3 }, origin = "vanilla", item = 18169, bound = true, where = "Sold by the Argent Dawn quartermaster, Light's Hope Chapel (Revered), after the quest Mantles of the Dawn (10 Argent Dawn Valor Tokens)", fee = 100000 },  -- Flame Mantle of the Dawn
+        { spell = 29480, enchant = 2716, slots = { 3 }, origin = "vanilla", item = 23549, reqLevel = 60, bound = true, where = "Dropped by Sapphiron, Naxxramas", closed = "Naxxramas" },  -- Fortitude of the Scourge
+        { spell = 22594, enchant = 2484, slots = { 3 }, origin = "vanilla", item = 18170, bound = true, where = "Sold by the Argent Dawn quartermaster, Light's Hope Chapel (Revered), after the quest Mantles of the Dawn (10 Argent Dawn Valor Tokens)", fee = 100000 },  -- Frost Mantle of the Dawn
+        { spell = 29483, enchant = 2717, slots = { 3 }, origin = "vanilla", item = 23548, reqLevel = 60, bound = true, where = "Dropped by Sapphiron, Naxxramas", closed = "Naxxramas" },  -- Might of the Scourge
+        { spell = 22597, enchant = 2486, slots = { 3 }, origin = "vanilla", item = 18172, bound = true, where = "Sold by the Argent Dawn quartermaster, Light's Hope Chapel (Revered), after the quest Mantles of the Dawn (10 Argent Dawn Valor Tokens)", fee = 100000 },  -- Nature Mantle of the Dawn
+        { spell = 29467, enchant = 2721, slots = { 3 }, origin = "vanilla", item = 23545, reqLevel = 60, bound = true, where = "Dropped by Sapphiron, Naxxramas", closed = "Naxxramas" },  -- Power of the Scourge
+        { spell = 22596, enchant = 2487, slots = { 3 }, origin = "vanilla", item = 18173, bound = true, where = "Sold by the Argent Dawn quartermaster, Light's Hope Chapel (Revered), after the quest Mantles of the Dawn (10 Argent Dawn Valor Tokens)", fee = 100000 },  -- Shadow Mantle of the Dawn
+        { spell = 24422, enchant = 2606, slots = { 3 }, origin = "vanilla", item = 20077, bound = true, quest = "Signets of the Zandalar", where = "Rin'wosho the Trader, Yojamba Isle, Stranglethorn Vale (Zandalar Tribe: Exalted)", needs = { 19858, 15 }, closed = "Zul'Gurub" },  -- Zandalar Signet of Might
+        { spell = 24421, enchant = 2605, slots = { 3 }, origin = "vanilla", item = 20076, bound = true, quest = "Signets of the Zandalar", where = "Rin'wosho the Trader, Yojamba Isle, Stranglethorn Vale (Zandalar Tribe: Exalted)", needs = { 19858, 15 }, closed = "Zul'Gurub" },  -- Zandalar Signet of Mojo
         { spell = 22725, enchant = 2503, slots = { 5, 7, 8, 10 }, origin = "vanilla", item = 18251, minIlvl = 45, reqLevel = 50 },  -- Core Armor Kit
         { spell = 1249071, enchant = 8220, slots = { 5 }, origin = "forever", reagents = { 11176, 10, 11175, 4, 11178, 2 } },  -- Enchant Chest - Absorption
         { spell = 13640, enchant = 850, slots = { 5 }, origin = "vanilla", reagents = { 11083, 2 } },  -- Enchant Chest - Greater Stamina
@@ -285,7 +288,7 @@ NS.EnchantData = {
         { spell = 13693, enchant = 943, slots = { 16 }, req = "weapon", origin = "vanilla", reagents = { 11135, 1, 11139, 1 } },  -- Enchant Weapon - Striking
         { spell = 20031, enchant = 1897, slots = { 16 }, req = "weapon", origin = "vanilla", reagents = { 14344, 2, 16203, 10 } },  -- Enchant Weapon - Superior Striking
         { spell = 20033, enchant = 1899, slots = { 16 }, req = "weapon", origin = "vanilla", reagents = { 14344, 4, 12808, 4 } },  -- Enchant Weapon - Unholy Weapon
-        { spell = 6296, enchant = 36, slots = { 16 }, req = "weapon", origin = "vanilla", item = 5421 },  -- Fiery Blaze Enchantment
+        { spell = 6296, enchant = 36, slots = { 16 }, req = "weapon", origin = "vanilla", item = 5421, bound = true, quest = "Fiery Blaze Enchantments", where = "Sigrun Ironhew, Badlands (one time only)", needs = { 4612, 1 }, faction = "Alliance" },  -- Fiery Blaze Enchantment
         { spell = 13933, enchant = 926, slots = { 17 }, req = "shield", origin = "vanilla", reagents = { 11178, 1, 3829, 1 } },  -- Enchant Shield - Frost Resistance
         { spell = 20017, enchant = 1886, slots = { 17 }, req = "shield", origin = "vanilla", reagents = { 11176, 6 } },  -- Enchant Shield - Greater Stamina
         { spell = 13689, enchant = 863, slots = { 17 }, req = "shield", origin = "vanilla", reagents = { 11135, 1, 11137, 1, 11139, 1 } },  -- Enchant Shield - Lesser Block
@@ -297,6 +300,23 @@ NS.EnchantData = {
         { spell = 9781, enchant = 463, slots = { 17 }, req = "shield", origin = "vanilla", item = 7967 },  -- Mithril Shield Spike
         { spell = 16623, enchant = 1704, slots = { 17 }, req = "shield", origin = "vanilla", item = 12645 },  -- Thorium Shield Spike
     },
+    turnins = {
+        [4612] = "Scalding Whelps and Scorched Guardians, Badlands",  -- Black Drake's Heart
+        [8411] = "Quests from Bloodmage Drazial, Blasted Lands (A Boar's Vitality, then Spirit of the Boar)",  -- Lung Juice Cocktail
+        [11563] = "Crystal pylon, Un'Goro Crater",  -- Crystal Force
+        [11564] = "Crystal pylon, Un'Goro Crater",  -- Crystal Ward
+        [11567] = "Crystal pylon, Un'Goro Crater",  -- Crystal Spire
+        [11751] = "Dark Coffer, Blackrock Depths",  -- Burning Essence
+        [11753] = "Dark Coffer, Blackrock Depths",  -- Eye of Kajal
+        [11951] = "Cleansed Whipper Root plants, Felwood",  -- Whipper Root Tuber
+        [11952] = "Cleansed Night Dragon plants, Felwood",  -- Night Dragon's Breath
+        [12735] = "Abominations in Stratholme (about 15 %)",  -- Frayed Abomination Stitching
+        [12753] = "Undead in Scholomance (about 17 %)",  -- Skin of Shadow
+        [18331] = "Lorekeeper Lydros, Dire Maul library: quest Libram of Protection",  -- Arcanum of Protection
+        [19858] = "Coin and bijou quests, Yojamba Isle",  -- Zandalar Honor Token
+        [22524] = "Argent Dawn quests, Light's Hope Chapel",  -- Insignia of the Crusade
+        [22637] = "Bloodlord Mandokir and Jin'do the Hexxer, Zul'Gurub",  -- Primal Hakkari Idol
+    },
     -- [itemID] = quality (0 poor, 1 common, 2 uncommon, 3 rare, 4 epic) of every mat and enchanting item
     quality = {
         [2304] = 1,  -- Light Armor Kit
@@ -304,6 +324,7 @@ NS.EnchantData = {
         [2775] = 2,  -- Silver Ore
         [3829] = 1,  -- Frost Oil
         [4265] = 1,  -- Heavy Armor Kit
+        [4612] = 1,  -- Black Drake's Heart
         [5421] = 1,  -- Fiery Blaze Enchantment
         [6042] = 1,  -- Iron Shield Spike
         [6048] = 1,  -- Shadow Protection Potion
@@ -319,6 +340,7 @@ NS.EnchantData = {
         [7967] = 2,  -- Mithril Shield Spike
         [7972] = 1,  -- Ichor of Undeath
         [8173] = 1,  -- Thick Armor Kit
+        [8411] = 1,  -- Lung Juice Cocktail
         [9224] = 1,  -- Potion of Demon Slaying
         [10938] = 2,  -- Lesser Magic Essence
         [10940] = 1,  -- Strange Dust
@@ -337,14 +359,28 @@ NS.EnchantData = {
         [11176] = 1,  -- Dream Dust
         [11177] = 3,  -- Small Radiant Shard
         [11178] = 3,  -- Large Radiant Shard
+        [11563] = 1,  -- Crystal Force
+        [11564] = 1,  -- Crystal Ward
+        [11567] = 1,  -- Crystal Spire
         [11642] = 2,  -- Lesser Arcanum of Constitution
         [11643] = 2,  -- Lesser Arcanum of Tenacity
         [11644] = 2,  -- Lesser Arcanum of Resilience
         [11645] = 2,  -- Lesser Arcanum of Voracity
         [11646] = 2,  -- Lesser Arcanum of Voracity
         [11647] = 2,  -- Lesser Arcanum of Voracity
+        [11733] = 2,  -- Libram of Constitution
+        [11734] = 2,  -- Libram of Tenacity
+        [11736] = 2,  -- Libram of Resilience
+        [11737] = 2,  -- Libram of Voracity
+        [11751] = 1,  -- Burning Essence
+        [11753] = 1,  -- Eye of Kajal
+        [11754] = 2,  -- Black Diamond
+        [11951] = 1,  -- Whipper Root Tuber
+        [11952] = 1,  -- Night Dragon's Breath
         [12363] = 2,  -- Arcane Crystal
         [12645] = 2,  -- Thorium Shield Spike
+        [12735] = 2,  -- Frayed Abomination Stitching
+        [12753] = 2,  -- Skin of Shadow
         [12803] = 2,  -- Living Essence
         [12808] = 2,  -- Essence of Undeath
         [12809] = 2,  -- Guardian Stone
@@ -366,6 +402,9 @@ NS.EnchantData = {
         [18251] = 3,  -- Core Armor Kit
         [18330] = 2,  -- Arcanum of Focus
         [18331] = 2,  -- Arcanum of Protection
+        [18333] = 2,  -- Libram of Focus
+        [18334] = 2,  -- Libram of Protection
+        [18335] = 3,  -- Pristine Black Diamond
         [19782] = 3,  -- Presence of Might
         [19783] = 3,  -- Syncretist's Sigil
         [19784] = 3,  -- Death's Embrace
@@ -373,11 +412,21 @@ NS.EnchantData = {
         [19786] = 3,  -- Vodouisant's Vigilant Embrace
         [19787] = 3,  -- Presence of Sight
         [19788] = 3,  -- Hoodoo Hex
+        [19813] = 2,  -- Punctured Voodoo Doll
+        [19814] = 2,  -- Punctured Voodoo Doll
+        [19815] = 2,  -- Punctured Voodoo Doll
+        [19816] = 2,  -- Punctured Voodoo Doll
+        [19817] = 2,  -- Punctured Voodoo Doll
+        [19818] = 2,  -- Punctured Voodoo Doll
+        [19819] = 2,  -- Punctured Voodoo Doll
+        [19858] = 2,  -- Zandalar Honor Token
         [20076] = 3,  -- Zandalar Signet of Mojo
         [20077] = 3,  -- Zandalar Signet of Might
         [20725] = 4,  -- Nexus Crystal
+        [22524] = 2,  -- Insignia of the Crusade
         [22635] = 3,  -- Savage Guard
         [22636] = 3,  -- Ice Guard
+        [22637] = 3,  -- Primal Hakkari Idol
         [22638] = 3,  -- Shadow Guard
         [23545] = 4,  -- Power of the Scourge
         [23548] = 4,  -- Might of the Scourge

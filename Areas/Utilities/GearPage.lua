@@ -151,17 +151,21 @@ local PICK_ROWS, ROW_H = 7, 20
 local COL_GAIN, COL_STA = 268, 336
 
 -- What one enchant costs with Auctionator's prices: the item that applies it, or all its mats ({ item, n } list).
+-- Bound items can't be bought: only the tradable things their quest takes count.
 local function SourceCostList(src)
-    if src.item then return { { item = src.item, n = 1 } } end
-    local list = {}
-    for i = 1, #(src.reagents or {}), 2 do list[#list + 1] = { item = src.reagents[i], n = src.reagents[i + 1] } end
+    if src.item and not src.bound then return { { item = src.item, n = 1 } } end
+    local list, parts = {}, src.reagents or src.needs or {}
+    for i = 1, #parts, 2 do
+        if not Gear.BoundFrom(parts[i]) then list[#list + 1] = { item = parts[i], n = parts[i + 1] } end
+    end
     return list
 end
 
 -- "Cost: 4g 20s" (+ "2 without a price"); nothing without Auctionator.
 local function AddCost(src)
-    if not AH.Available() then return end
-    local total, unknown = AH.Cost(SourceCostList(src))
+    local list = SourceCostList(src)
+    if #list == 0 or not AH.Available() then return end
+    local total, unknown = AH.Cost(list)
     local text
     if total > 0 then
         text = string.format(L["AH_COST"], AH.Money(total))
@@ -172,20 +176,41 @@ local function AddCost(src)
     GameTooltip:AddLine(text, C.muted[1], C.muted[2], C.muted[3], true)
 end
 
+local function AddParts(parts)
+    for i = 1, #parts, 2 do
+        local id, n = parts[i], parts[i + 1]
+        local have = Gear.Have(id)
+        local c = have >= n and GOOD or C.text
+        GameTooltip:AddDoubleLine(string.format("%dx %s", n, Gear.ItemName(id) or ("#" .. id)),
+            string.format(L["PICK_HAVE"], have), 1, 1, 1, c[1], c[2], c[3])
+        local from = Gear.BoundFrom(id)
+        if from then GameTooltip:AddLine("   " .. from, C.muted[1], C.muted[2], C.muted[3], true) end
+    end
+end
+
+-- An item nobody can sell: quest or vendor, what to hand in, the gold it costs there.
+local function AddBound(src)
+    GameTooltip:AddLine(L["BOUND_TITLE"], C.warn[1], C.warn[2], C.warn[3], true)
+    if src.closed then GameTooltip:AddLine(string.format(L["BOUND_CLOSED"], src.closed), C.warn[1], C.warn[2], C.warn[3], true) end
+    if src.quest then GameTooltip:AddLine(string.format(L["BOUND_QUEST"], src.quest), 1, 1, 1, true) end
+    GameTooltip:AddLine(src.where or L["BOUND_UNKNOWN"], 1, 1, 1, true)
+    if src.needs then
+        GameTooltip:AddLine(L["BOUND_NEEDS"], C.goldText[1], C.goldText[2], C.goldText[3])
+        AddParts(src.needs)
+    end
+    if src.fee then GameTooltip:AddLine(string.format(src.quest and L["BOUND_FEE"] or L["BOUND_PRICE"], AH.Money(src.fee)), 1, 1, 1, true) end
+    AddCost(src)
+end
+
 local function AddMats(src)
+    if src.bound then return AddBound(src) end
     if src.item then
         GameTooltip:AddLine(L["PICK_TIP_ITEM"], C.muted[1], C.muted[2], C.muted[3], true)
         AddCost(src)
         return
     end
     GameTooltip:AddLine(L["PICK_TIP_MATS"], C.goldText[1], C.goldText[2], C.goldText[3])
-    for i = 1, #(src.reagents or {}), 2 do
-        local id, n = src.reagents[i], src.reagents[i + 1]
-        local have = Gear.Have(id)
-        local c = have >= n and GOOD or C.text
-        GameTooltip:AddDoubleLine(string.format("%dx %s", n, Gear.ItemName(id) or ("#" .. id)),
-            string.format(L["PICK_HAVE"], have), 1, 1, 1, c[1], c[2], c[3])
-    end
+    AddParts(src.reagents or {})
     AddCost(src)
 end
 
@@ -762,9 +787,16 @@ NS:AddPage("utilities", {
             local enough = missing == 0
             Kit.SetTextColor(row.left, enough and C.muted or C.text)
             Kit.SetTextColor(row.right, enough and GOOD or C.warn)
+            local bound = Gear.BoundFrom(m.item)
             local unit, source = nil, nil
-            if priced then unit, source = AH.Price(m.item) end
-            row.price:SetText((priced and missing > 0) and (unit and AH.Money(unit * missing) or L["AH_NO_PRICE_SHORT"]) or "")
+            if priced and not bound then unit, source = AH.Price(m.item) end
+            local price = ""
+            if missing > 0 and bound then
+                price = L["BOUND_SHORT"]
+            elseif missing > 0 and priced then
+                price = unit and AH.Money(unit * missing) or L["AH_NO_PRICE_SHORT"]
+            end
+            row.price:SetText(price)
             Kit.SetTextColor(row.price, unit and C.text or C.muted)
             row.tooltip = function(self)
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -772,7 +804,10 @@ NS:AddPage("utilities", {
                     GameTooltip:SetText(row.left:GetText(), 1, 1, 1)
                 end
                 GameTooltip:AddLine(string.format(L["PICK_HAVE"], have), 1, 1, 1)
-                if priced then
+                if bound then
+                    GameTooltip:AddLine(L["BOUND_TITLE"], C.warn[1], C.warn[2], C.warn[3], true)
+                    GameTooltip:AddLine(bound, 1, 1, 1, true)
+                elseif priced then
                     if unit and source == "vendor" then
                         GameTooltip:AddLine(string.format(L["AH_TIP_VENDOR"], AH.Money(unit)), C.muted[1], C.muted[2], C.muted[3], true)
                     elseif unit then
@@ -800,11 +835,11 @@ NS:AddPage("utilities", {
         page.total:SetShown(priced)
         page.send:SetShown(priced and AH.CanSend())
         if priced then
-            local buy = page:toBuy(mats)
+            local buy, bound = page:toBuy(mats)
             local total, unknown = AH.Cost(buy)
             local text
             if #buy == 0 then
-                text = #mats > 0 and L["AH_NOTHING_TO_BUY"] or ""
+                text = #mats > 0 and (bound > 0 and L["AH_ONLY_BOUND"] or L["AH_NOTHING_TO_BUY"]) or ""
             elseif total > 0 then
                 text = string.format(L["AH_TOTAL"], AH.Money(total))
                 if unknown > 0 then text = text .. "  " .. string.format(L["AH_UNPRICED"], unknown) end
@@ -816,23 +851,27 @@ NS:AddPage("utilities", {
         end
     end,
 
-    -- The mats still missing: { { item, n = need - have } }, only those with n > 0.
+    -- The mats still missing: { { item, n = need - have } }, only those with n > 0 that someone can sell; also how many
+    -- missing ones can't be bought.
     toBuy = function(_, mats)
-        local list = {}
+        local list, bound = {}, 0
         for _, m in ipairs(mats) do
             local n = m.need - Gear.Have(m.item)
-            if n > 0 then list[#list + 1] = { item = m.item, n = n } end
+            if n > 0 then
+                if Gear.BoundFrom(m.item) then bound = bound + 1 else list[#list + 1] = { item = m.item, n = n } end
+            end
         end
-        return list
+        return list, bound
     end,
 
     sendList = function(page)
         local _, mats = Gear.ShoppingList()
-        local sent, skipped = AH.SendList(page:toBuy(mats), Gear.ItemName)
+        local buy, bound = page:toBuy(mats)
+        local sent, skipped = AH.SendList(buy, Gear.ItemName)
         if not sent then
             NS:Print(L["AH_SEND_FAILED"])
         elseif sent == 0 then
-            NS:Print(skipped > 0 and L["AH_SEND_NOT_LOADED"] or L["AH_NOTHING_TO_BUY"])
+            NS:Print(skipped > 0 and L["AH_SEND_NOT_LOADED"] or bound > 0 and L["AH_ONLY_BOUND"] or L["AH_NOTHING_TO_BUY"])
         else
             NS:Print(string.format(L["AH_SENT"], sent, AH.LIST_NAME)
                 .. (skipped > 0 and (" " .. string.format(L["AH_SENT_SKIPPED"], skipped)) or ""))
