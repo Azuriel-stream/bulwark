@@ -127,6 +127,24 @@ return function(sim, t)
     t.ok(not has(E.ForSlot(s, BACK, { classID = 4, subClassID = 1, equipLoc = "INVTYPE_CLOAK", ilvl = 60 }, nil), 2564),
         "weapon enchants don't fit a cloak")
 
+    -- Class items: each Zul'Gurub idol is for one class (ItemSparse.AllowableClass [data 71619])
+    do
+        local IDOLS = { WARRIOR = 2583, PALADIN = 2584, ROGUE = 2585, HUNTER = 2586, SHAMAN = 2587, MAGE = 2588, WARLOCK = 2589 }
+        local before = NS.playerClass
+        for _, class in ipairs({ "WARRIOR", "PALADIN" }) do
+            NS.playerClass = class
+            for slot, loc in pairs({ [1] = "INVTYPE_HEAD", [7] = "INVTYPE_LEGS" }) do
+                local l = E.ForSlot(s, slot, { classID = 4, subClassID = 4, equipLoc = loc, ilvl = 60 }, nil)
+                for owner, id in pairs(IDOLS) do
+                    t.eq(has(l, id), owner == class, class .. " slot " .. slot .. ": idol of " .. owner)
+                end
+                t.ok(has(l, 2545), class .. ": Arcanum of Protection is for every class")
+                t.ok(has(l, 2683), class .. ": Shadow Guard (mask with every class) stays")
+            end
+        end
+        NS.playerClass = before
+    end
+
     -- Item level: Heavy Armor Kit (8484) is "only usable on items level 15 and above" [data] (ItemLevelMin = $ecim)
     local function gloves(ilvl) return { classID = 4, subClassID = 3, equipLoc = "INVTYPE_HAND", ilvl = ilvl } end
     t.ok(not has(E.ForSlot(s, 10, gloves(14), nil), 8484), "Heavy Armor Kit: not on an item level 14 item")

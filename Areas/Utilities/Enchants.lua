@@ -32,7 +32,7 @@ local REQ = {
     weapon = function(item) return item.classID == 2 end,
 }
 
--- Can this source go on the item in this slot, for a player of this level?
+-- Can this source go on the item in this slot, for a player of this level and class (NS.playerClass)?
 function Enchants.Fits(src, slot, item, level)
     local inSlot = false
     for _, s in ipairs(src.slots) do
@@ -42,6 +42,7 @@ function Enchants.Fits(src, slot, item, level)
     if src.req and not (REQ[src.req] and REQ[src.req](item)) then return false end
     if src.minIlvl and not (item.ilvl and item.ilvl >= src.minIlvl) then return false end
     if src.reqLevel and not (level and level >= src.reqLevel) then return false end
+    if src.classes and not src.classes[NS.playerClass] then return false end
     return true
 end
 
