@@ -107,11 +107,10 @@ local function CreateHUD()
     title:SetHeight(TITLE_H)
     title:RegisterForClicks("LeftButtonUp")
     title:RegisterForDrag("LeftButton")
-    title.toggle = title:CreateTexture(nil, "ARTWORK")
-    title.toggle:SetSize(14, 14)
-    title.toggle:SetPoint("LEFT", 4, 0)
+    title.toggle = NS.Kit.Chevron(title, NS.Kit.C.goldText)     -- as in the window's lists
+    title.toggle:SetPoint("CENTER", title, "LEFT", 11, 0)
     title.text = title:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    title.text:SetPoint("LEFT", title.toggle, "RIGHT", 4, 0)
+    title.text:SetPoint("LEFT", 22, 0)
     title:SetScript("OnDragStart", function()
         if not MK.db.hud.locked then f:StartMoving() end
     end)
@@ -196,7 +195,7 @@ function HUD:Refresh()
         if data.off then nOff = nOff + 1 end
     end
 
-    hud.title.toggle:SetTexture(collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+    hud.title.toggle:SetFolded(collapsed)
     hud.title.text:SetText(L["HUD_TITLE"] .. (nOff > 0 and (" |cff888888" .. string.format(L["HUD_N_OFF"], nOff) .. "|r") or ""))
     hud.allOn:SetShown(nOff > 0 and not collapsed)
     local locked = MK.db.hud.locked and true or false

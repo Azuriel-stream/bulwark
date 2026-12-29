@@ -462,9 +462,37 @@ local function FinishNote()
     end
 end
 
+local function BriefKnown(id)
+    return id ~= nil and ((MK.MobAbilities and MK.MobAbilities[id]) or next(MK.Briefing.LearnedMobs(id))) ~= nil
+end
+
+-- The dungeon or raid you're in, if Briefing knows it.
+local function BriefHere()
+    local here = MK.Plates.instanceID
+    return BriefKnown(here) and here or nil
+end
+
+-- Which zone the page shows (user, 2026-12-29): walking into a dungeon or raid shows it, until you pick another; elsewhere it's
+-- the last one you looked at, also after a relog (per character).
+local function FollowBrief(page)
+    local here, char = BriefHere(), NS.char.marking
+    if here ~= page.here then
+        page.here = here        -- first: saving the note refreshes the page
+        if here and here ~= page.instance then
+            FinishNote()
+            page.instance, page.page = here, 1
+        end
+    end
+    if not BriefKnown(page.instance) then
+        page.instance = here or (BriefKnown(char.briefZone) and char.briefZone) or 389   -- never used: Ragefire Chasm
+    end
+    char.briefZone = page.instance
+end
+
 -- Shows other rows: dungeon and page if given, else the first page of the same dungeon.
 local function ShowBrief(instance, pageNo)
     FinishNote()
+    if instance then briefPage.here = BriefHere() end     -- your pick counts, even just after zoning
     briefPage.instance, briefPage.page = instance or briefPage.instance, pageNo or 1
     briefPage:refresh()
 end
@@ -540,13 +568,7 @@ briefPage = NS:AddPage(area.key, {
     end,
     refresh = function(page)
         page.tile:SetChecked(MK:Get("briefTile") and true or false)
-        local here = MK.Plates.instanceID
-        local function Known(id)
-            return id and ((MK.MobAbilities and MK.MobAbilities[id]) or next(MK.Briefing.LearnedMobs(id)) ~= nil)
-        end
-        if not Known(page.instance) then
-            page.instance = Known(here) and here or 389   -- Ragefire Chasm
-        end
+        FollowBrief(page)
         page.zoneDrop:Refresh()
         local search = strtrim(page.search:GetText() or "")
         local rows = MK.Briefing.AbilityRows(page.instance, not page.all, search)

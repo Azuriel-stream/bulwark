@@ -221,7 +221,7 @@ the pack in view (or a boss you target) has casts worth stopping; click it or pr
   curse, disease or poison, from the game's data). Loss of control over 5 seconds, and debuffs groups usually remove in
   public logs; others only if you choose *dispel*. Loss of control also gets a backup, since the first one can be hit too.
   It's a plan for the pull: in combat the game hides debuffs from addons, so Bulwark can't call them out as they land.
-- **The Briefing page** lists what Briefing would mention and what you changed; **Show all abilities** adds the rest (mostly
+- **The Briefing page** opens on the dungeon or raid you are in, elsewhere on the last one you looked at. It lists what Briefing would mention and what you changed; **Show all abilities** adds the rest (mostly
   instant casts). Each ability only offers choices that can work: nobody can be told to interrupt an instant.
 - **Fears, charms and sleeps:** with a shaman in the group (level 18+), they're told to drop **Tremor Totem**, and
   those casts need no interrupter (instant fears too, which nobody could kick). Without a shaman, they're handled like
@@ -276,7 +276,7 @@ these values, so the pages keep the last ones).
 - **Window:** window size (60-140 %), reset size and position, show or hide the minimap button.
 - **Debug:** debug trace, Lua error popups and taint log, recorded errors, last blocked action.
 
-Settings are saved account-wide (`BulwarkDB`); the last tab and page, Marking's team, and the Gear page's set
+Settings are saved account-wide (`BulwarkDB`); the last tab and page, the Briefing page's last zone, Marking's team, and the Gear page's set
 purposes, enchant list and tracker position are saved per character (`BulwarkCharDB`).
 
 ## Credits

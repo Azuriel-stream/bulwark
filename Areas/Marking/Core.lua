@@ -43,6 +43,7 @@ MK.DefaultConfig = {
 -- Per character (BulwarkCharDB.marking): each character has its own group, so its own team setup.
 -- rows = kill order (top first). role: "TANK" (optionally owned by a tank), "CC" (needs a player in the group) or
 -- "FOLLOW" (the player wears the mark; not on skull); off = true: switched off in the HUD; player = "First Last".
+-- briefZone = the instance ID last shown on the Briefing page.
 MK.DefaultCharConfig = {
     setup = {
         rows = {

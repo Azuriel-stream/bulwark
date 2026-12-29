@@ -36,6 +36,10 @@ return function(_, t)
     sim:Advance(1)
     local hud = env.Bulwark_MarkHUD
     t.ok(hud and hud:IsShown(), "HUD shown after login")
+    t.eq(hud.title.toggle.folded, false, "chevron points down while open")
+    hud.title:Click()
+    t.eq(hud.title.toggle.folded, true, "and right when collapsed")
+    hud.title:Click()
     local row1 = hud.rows[1]
     t.ok(row1:IsShown(), "first HUD row shown")
     t.ok((row1.text:GetText() or ""):find("Ragefire Shaman", 1, true), "row shows the mob the plan puts skull on")

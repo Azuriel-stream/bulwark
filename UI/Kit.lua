@@ -297,7 +297,7 @@ local LIST_ROW_H, LIST_MAX_ROWS = 20, 14
 local list, catcher
 
 -- Small chevron from two rotated lines (our own art): down, or right after SetFolded(true).
-local function Chevron(parent, c)
+function Kit.Chevron(parent, c)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetSize(10, 6)
     holder.lines = {}
@@ -331,7 +331,7 @@ local function ListRow(i)
     -- Folding heading: a band with a gold hairline under it and a chevron
     r.band = Kit.Fill(r, C.button)
     r.rule = Kit.HLine(r, -(LIST_ROW_H - 1), C.goldDim)
-    r.chevron = Chevron(r, C.goldText)
+    r.chevron = Kit.Chevron(r, C.goldText)
     r.chevron:SetPoint("CENTER", r, "LEFT", 12, 0)
     r.check = Kit.Fill(r, C.gold, "ARTWORK")
     r.check:ClearAllPoints()
@@ -487,7 +487,7 @@ function Kit.AttachList(b, getOptions, getCurrent, onPick, listWidth, onRightCli
     b.label:SetPoint("RIGHT", -18, 0)
     b.label:SetJustifyH("CENTER")
     b.label:SetWordWrap(false)
-    b.arrow = Chevron(b, C.goldText)
+    b.arrow = Kit.Chevron(b, C.goldText)
     b.arrow:SetPoint("RIGHT", -7, 0)
     b:SetScript("OnMouseDown", nil)
     b:SetScript("OnMouseUp", nil)
