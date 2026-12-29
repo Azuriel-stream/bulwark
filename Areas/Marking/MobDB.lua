@@ -67,6 +67,12 @@ local function ZoneInstance(zone, data)
     return nil
 end
 
+-- A zone nobody can place counts as a dungeon.
+function MobDB.IsRaid(zone)
+    local id = ZoneInstance(zone, MK.db.mobs[zone])
+    return id ~= nil and MK.RaidInstances[id] == true
+end
+
 function MobDB.RememberInstance()
     local id, data = MK.Plates.instanceID, MK.db and MK.db.mobs[MK.Plates.zone]
     -- Forever dungeons have no body data, only abilities: they count too (Blackmaw Hold's zone is called "The Cave", so the

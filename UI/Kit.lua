@@ -289,23 +289,36 @@ end
 -- menu system (WowStyle1DropdownTemplate / Blizzard_Menu) is still not used: it crashed the beta client
 -- (kb/gotchas.md#menu-crash). One list at a time; a click outside, a page change or closing the window closes it.
 -- options = { { key =, label = [, icon =, iconCoords = {l, r, t, b}][, color = {r, g, b}][, header = true] }, ... }
+-- A header with onFold = function(folded) folds the entries below it (up to the next header) on a click; folded = its state.
+-- The list stays open then. A list with such headers opens at the top, so they are in view.
 ---------------------------------------------------------------------------------------------------------------
 
 local LIST_ROW_H, LIST_MAX_ROWS = 20, 14
 local list, catcher
 
--- Small down chevron from two rotated lines (our own art).
+-- Small chevron from two rotated lines (our own art): down, or right after SetFolded(true).
 local function Chevron(parent, c)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetSize(10, 6)
+    holder.lines = {}
     for i, angle in ipairs({ -math.pi / 4, math.pi / 4 }) do
         local t = holder:CreateTexture(nil, "OVERLAY")
         t:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
         t:SetSize(7, 1.5)
-        t:SetPoint("CENTER", holder, "CENTER", i == 1 and -2 or 2, 0)
         t:SetRotation(angle)
         Snap(t)
+        holder.lines[i] = t
     end
+    -- Same two lines: side by side they point down, one above the other they point right.
+    function holder:SetFolded(folded)
+        self.folded = folded and true or false
+        for i, t in ipairs(self.lines) do
+            local d = i == 1 and -2 or 2
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", self, "CENTER", folded and 0 or d, folded and -d or 0)
+        end
+    end
+    holder:SetFolded(false)
     return holder
 end
 
@@ -315,6 +328,11 @@ local function ListRow(i)
     r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * LIST_ROW_H)
     r:SetPoint("RIGHT", list, "RIGHT", -10, 0)
     r.hi = Kit.Fill(r, C.tabActive, "HIGHLIGHT")
+    -- Folding heading: a band with a gold hairline under it and a chevron
+    r.band = Kit.Fill(r, C.button)
+    r.rule = Kit.HLine(r, -(LIST_ROW_H - 1), C.goldDim)
+    r.chevron = Chevron(r, C.goldText)
+    r.chevron:SetPoint("CENTER", r, "LEFT", 12, 0)
     r.check = Kit.Fill(r, C.gold, "ARTWORK")
     r.check:ClearAllPoints()
     r.check:SetPoint("LEFT", 2, 0)
@@ -326,14 +344,30 @@ local function ListRow(i)
     r.text:SetWordWrap(false)
     r:SetScript("OnClick", function(self)
         local o, onPick = self.option, list.onPick
+        if o and o.onFold then
+            o.folded = not o.folded
+            o.onFold(o.folded)
+            list.Draw()
+            return
+        end
         Kit.CloseList()
         if o and onPick then onPick(o.key, o) end
     end)
     return r
 end
 
+-- The options without those under a folded header.
+local function Unfolded(options)
+    local out, hide = {}, false
+    for _, o in ipairs(options) do
+        if o.header then hide = o.onFold ~= nil and o.folded == true end
+        if o.header or not hide then out[#out + 1] = o end
+    end
+    return out
+end
+
 local function DrawList()
-    local options, w = list.options, list.width
+    local options, w = Unfolded(list.options), list.width
     local visible = math.min(#options, LIST_MAX_ROWS)
     list.offset = math.max(0, math.min(list.offset, #options - visible))
     for i = 1, LIST_MAX_ROWS do
@@ -343,19 +377,25 @@ local function DrawList()
         r.option = o
         r:SetShown(i <= visible and o ~= nil)
         if o then
-            r:SetEnabled(not o.header)
+            r:SetEnabled(not o.header or o.onFold ~= nil)
+            local fold = o.onFold ~= nil
+            r.band:SetShown(fold)
+            r.rule:SetShown(fold)
+            r.chevron:SetShown(fold)
+            r.chevron:SetFolded(o.folded)
             r.icon:SetShown(o.icon ~= nil)
             if o.icon then
                 r.icon:SetTexture(o.icon)
                 if o.iconCoords then r.icon:SetTexCoord(unpack(o.iconCoords)) else r.icon:SetTexCoord(0, 1, 0, 1) end
             end
             r.text:ClearAllPoints()
-            r.text:SetPoint("LEFT", o.header and 6 or (o.icon and 30 or 10), 0)
+            -- In a list that folds, the entries line up with the headings' text
+            r.text:SetPoint("LEFT", list.folds and 24 or o.header and 6 or (o.icon and 30 or 10), 0)
             r.text:SetPoint("RIGHT", -4, 0)
             r.text:SetText(o.label)
             local selected = not o.header and o.key == list.current
             r.check:SetShown(selected)
-            Kit.SetTextColor(r.text, o.header and C.muted or (selected and C.goldText) or o.color or C.text)
+            Kit.SetTextColor(r.text, o.onFold and C.goldText or o.header and C.muted or (selected and C.goldText) or o.color or C.text)
         end
     end
     -- Scroll thumb when the list is longer than the window
@@ -395,6 +435,7 @@ local function BuildList()
     list.thumb:ClearAllPoints()
     list.thumb:SetWidth(3)
     list.rows = {}
+    list.Draw = DrawList
     list:SetScript("OnMouseWheel", function(_, delta)
         list.offset = list.offset - delta * 3
         DrawList()
@@ -411,11 +452,14 @@ function Kit.OpenList(owner, options, current, onPick, width)
     list.width = math.max(width or 0, owner:GetWidth() or 160)
     -- Same scale as the window the owner sits in (the list hangs off UIParent so it isn't clipped)
     list:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
-    -- Open scrolled to the selected entry
+    -- Open scrolled to the selected entry (at the top if the list folds)
     list.offset = 0
+    list.folds = false
     for i, o in ipairs(options) do
+        if o.onFold then list.folds = true end
         if o.key == current and not o.header then list.offset = i - math.floor(LIST_MAX_ROWS / 2) end
     end
+    if list.folds then list.offset = 0 end
     DrawList()
     list:ClearAllPoints()
     list:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)

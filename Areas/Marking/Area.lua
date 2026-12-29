@@ -132,6 +132,35 @@ local teamPage = NS:AddPage(area.key, {
 })
 
 ---------------------------------------------------------------------------------------------------------------
+-- The zone lists of Mobs and Briefing (user, 2026-12-29): raids, then dungeons, each under a heading that folds on a click.
+-- What is folded is saved, and the same on both pages.
+---------------------------------------------------------------------------------------------------------------
+
+-- zones = { { key, name, label, raid }, ... }: sorted in place, raids first, then by name.
+local function SortZones(zones)
+    table.sort(zones, function(a, b)
+        if a.raid ~= b.raid then return a.raid end
+        return a.name < b.name
+    end)
+    return zones
+end
+
+-- Sorted zones -> options for Kit.Dropdown.
+local function ZoneOptions(zones)
+    local opts, group = {}, nil
+    for _, z in ipairs(zones) do
+        local key = z.raid and "raids" or "dungeons"
+        if key ~= group then
+            group = key
+            opts[#opts + 1] = { header = true, label = L["ZONES_" .. key], folded = MK.db.foldedZones[key] == true,
+                                onFold = function(folded) MK.db.foldedZones[key] = folded or nil end }
+        end
+        opts[#opts + 1] = { key = z.key, label = z.here and (z.label .. " " .. L["MOBS_ZONE_HERE"]) or z.label }
+    end
+    return opts
+end
+
+---------------------------------------------------------------------------------------------------------------
 -- Mobs (database per zone): from TankMarkForever UI/Mobs.lua. Paged list; zone picked from our own dropdown (Kit.Dropdown) or stepped with arrows.
 ---------------------------------------------------------------------------------------------------------------
 
@@ -185,16 +214,21 @@ end
 
 -- The dungeons with saved mobs, and the one you're in. The open world isn't listed by itself: marking there goes by the rules.
 local function MobZones()
-    return MK.MobDB:Zones(MK.Plates.inInstance and MK.Plates.zone or nil)
+    local zones = {}
+    for i, zone in ipairs(MK.MobDB:Zones(MK.Plates.inInstance and MK.Plates.zone or nil)) do
+        zones[i] = { key = zone, name = zone, raid = MK.MobDB.IsRaid(zone), here = zone == MK.Plates.zone,
+                     label = string.format(L["MOBS_ZONE"], zone, #MK.MobDB:Entries(zone)) }
+    end
+    return SortZones(zones)
 end
 
 local function StepZone(delta)
     local zones = MobZones()
     if #zones == 0 then return end
     local idx = 1
-    for i, z in ipairs(zones) do if z == mobsPage.zone then idx = i end end
+    for i, z in ipairs(zones) do if z.key == mobsPage.zone then idx = i end end
     idx = (idx - 1 + delta) % #zones + 1
-    mobsPage.zone, mobsPage.page, mobsPage.picked = zones[idx], 1, true
+    mobsPage.zone, mobsPage.page, mobsPage.picked = zones[idx].key, 1, true
     mobsPage:refresh()
 end
 
@@ -206,15 +240,7 @@ mobsPage = NS:AddPage(area.key, {
         page.prevZone = Kit.Button(parent, L["BTN_PREV"], 28, function() StepZone(-1) end)
         page.prevZone:SetPoint("TOPLEFT", 0, 0)
         -- Any zone in one click (user 2026-11-14); the arrows still step to the neighbours.
-        page.zoneDrop = Kit.Dropdown(parent, 320, function()
-            local opts = {}
-            for _, zone in ipairs(MobZones()) do
-                local label = string.format(L["MOBS_ZONE"], zone, #MK.MobDB:Entries(zone))
-                if zone == MK.Plates.zone then label = label .. " " .. L["MOBS_ZONE_HERE"] end
-                opts[#opts + 1] = { key = zone, label = label }
-            end
-            return opts
-        end, function() return page.zone end, function(zone)
+        page.zoneDrop = Kit.Dropdown(parent, 320, function() return ZoneOptions(MobZones()) end, function() return page.zone end, function(zone)
             page.zone, page.page, page.picked = zone, 1, true
             page:refresh()
         end)
@@ -250,11 +276,11 @@ mobsPage = NS:AddPage(area.key, {
         local zones = MobZones()
         local found, here = false, nil
         for _, z in ipairs(zones) do
-            if z == page.zone then found = true end
-            if z == MK.Plates.zone then here = z end
+            if z.key == page.zone then found = true end
+            if z.here then here = z.key end
         end
         -- Until you pick a zone the page follows you.
-        if not (found and page.picked) then page.zone, page.picked = here or zones[1], nil end
+        if not (found and page.picked) then page.zone, page.picked = here or (zones[1] and zones[1].key), nil end
         local search = strtrim(page.search:GetText() or "")
         local entries = page.zone and MK.MobDB:Entries(page.zone, search) or {}
         page.zoneDrop:Refresh()
@@ -315,15 +341,17 @@ local function BriefPrioOptions(spell)
     return opts
 end
 
--- Dungeons with ability data or with casts seen in play (Forever-only dungeons fill this way).
+-- Raids, then dungeons, with ability data or with casts seen in play (Forever-only dungeons fill this way).
 local function BriefInstances()
     local list, seen = {}, {}
-    for id, name in pairs(MK.MobAbilityInstances or {}) do list[#list + 1] = { id = id, name = name }; seen[id] = true end
+    for id, name in pairs(MK.MobAbilityInstances or {}) do list[#list + 1] = { key = id, name = name }; seen[id] = true end
     for id, name in pairs(MK.Briefing.LearnedInstances()) do
-        if not seen[id] then list[#list + 1] = { id = id, name = name } end
+        if not seen[id] then list[#list + 1] = { key = id, name = name } end
     end
-    table.sort(list, function(a, b) return a.name < b.name end)
-    return list
+    for _, z in ipairs(list) do
+        z.label, z.here, z.raid = z.name, z.key == MK.Plates.instanceID, MK.RaidInstances[z.key] == true
+    end
+    return SortZones(list)
 end
 
 local function SaveNote(i, box)
@@ -444,9 +472,9 @@ end
 local function StepBriefZone(delta)
     local list = BriefInstances()
     local idx = 1
-    for i, z in ipairs(list) do if z.id == briefPage.instance then idx = i end end
+    for i, z in ipairs(list) do if z.key == briefPage.instance then idx = i end end
     idx = (idx - 1 + delta) % #list + 1
-    ShowBrief(list[idx].id)
+    ShowBrief(list[idx].key)
 end
 
 briefPage = NS:AddPage(area.key, {
@@ -456,15 +484,7 @@ briefPage = NS:AddPage(area.key, {
         page.page = 1
         page.prevZone = Kit.Button(parent, L["BTN_PREV"], 28, function() StepBriefZone(-1) end)
         page.prevZone:SetPoint("TOPLEFT", 0, 0)
-        page.zoneDrop = Kit.Dropdown(parent, 320, function()
-            local opts = {}
-            for _, z in ipairs(BriefInstances()) do
-                local label = z.name
-                if z.id == MK.Plates.instanceID then label = label .. " " .. L["MOBS_ZONE_HERE"] end
-                opts[#opts + 1] = { key = z.id, label = label }
-            end
-            return opts
-        end, function() return page.instance end, function(id) ShowBrief(id) end)
+        page.zoneDrop = Kit.Dropdown(parent, 320, function() return ZoneOptions(BriefInstances()) end, function() return page.instance end, function(id) ShowBrief(id) end)
         page.zoneDrop:SetPoint("LEFT", page.prevZone, "RIGHT", 6, 0)
         page.nextZone = Kit.Button(parent, L["BTN_NEXT"], 28, function() StepBriefZone(1) end)
         page.nextZone:SetPoint("LEFT", page.zoneDrop, "RIGHT", 6, 0)
@@ -537,7 +557,7 @@ briefPage = NS:AddPage(area.key, {
                 text = string.format(L["BRIEF_PAGE_NO_MATCH_SHORT"], search)
             elseif search ~= "" then
                 local name = "?"
-                for _, z in ipairs(BriefInstances()) do if z.id == page.instance then name = z.name end end
+                for _, z in ipairs(BriefInstances()) do if z.key == page.instance then name = z.name end end
                 text = string.format(L["BRIEF_PAGE_NO_MATCH"], name, search)
             end
             page.empty:SetText(text)

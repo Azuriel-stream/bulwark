@@ -1373,6 +1373,8 @@ MK.Summons = {
 [28294]={mob="Lightning Totem",melee=226,health=1.1},
 [28353]={mob="Deathchill Servant",n=2,melee=1852,health=3},
 }
+-- Every raid in the game's map table, with or without data here.
+MK.RaidInstances = {[169]=true,[249]=true,[309]=true,[409]=true,[469]=true,[509]=true,[531]=true,[533]=true,[2789]=true,[2791]=true,[2804]=true,[2832]=true,[2856]=true,[2981]=true,[3052]=true}
 MK.MobAbilityInstances = { -- instance map ID -> name (Forever DB2, English)
 [33]="Shadowfang Keep",
 [34]="Stormwind Stockade",

@@ -29,6 +29,7 @@ MK.DefaultConfig = {
     -- briefTilePoint = { x, y }: the tile's top-left corner (Edit Mode), nil = default
     -- Your per-cast edits (Marking > Briefing): overrides[mobName][spellID] = { prio, note } (Briefing.lua)
     briefing = { overrides = {} },
+    foldedZones = {},       -- { raids = true, dungeons = true }: folded headings in the zone lists of Mobs and Briefing
     -- HUD: always shown; clicking its title bar collapses it. point = { x, y } of the top-left corner, nil = default;
     -- locked = true: the title bar doesn't drag.
     hud = { collapsed = false },
