@@ -54,11 +54,12 @@ Tells your group when a taunt or threat ability fails (missed, dodged, parried, 
 stunned, feared, incapacitated or disarmed, and whispers players whose threat gets close to yours.
 
 - **General:** quiet while threat is solid (non-taunt failures aren't announced while you're well ahead on
-  threat; taunts always are), test buttons.
+  threat or another tank holds the mob; taunts always are), test buttons.
 - **Abilities:** which of your class's abilities are tracked (Warrior, Paladin, Druid). Only abilities that
   exist on Forever. Paladin: Judgement counts as a taunt while Seal of Fury is up (that's when it taunts), otherwise
   as a threat ability; Holy Strike.
-- **CC & Disarm:** what to announce and the time between alerts.
+- **CC & Disarm:** what to announce, quiet while every fighting mob in view is held safely (by you with a solid lead,
+  or by another tank; needs enemy nameplates), and the time between alerts.
 - **Threat whispers:** on/off, only while tanking, threshold, time between whispers.
 - **Channel:** Auto (Raid Warning when you lead or assist a raid, else Raid or Party), Say, Party, Raid,
   Raid Warning. Solo, alerts are shown only to you.

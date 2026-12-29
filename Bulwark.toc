@@ -32,6 +32,7 @@ UI\EditMode.lua
 # Areas (one tab each). Alerts: from TankAlertForever
 Areas\Alerts\Data.lua
 Areas\Alerts\Announcer.lua
+Areas\Alerts\Threat.lua
 Areas\Alerts\AbilityAlerts.lua
 Areas\Alerts\LossOfControl.lua
 Areas\Alerts\ThreatMonitor.lua

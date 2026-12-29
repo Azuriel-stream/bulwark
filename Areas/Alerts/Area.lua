@@ -17,7 +17,8 @@ NS.DefaultConfig.alerts = {
     announceCC = true,
     announceDisarm = true,
     alertThrottle = 8,              -- seconds between CC/disarm alerts
-    quietWhenThreatSolid = true,    -- skip non-taunt alerts while well ahead on threat
+    quietWhenThreatSolid = true,    -- skip non-taunt alerts while well ahead on threat or another tank holds the mob
+    quietCC = true,                 -- skip CC/disarm alerts while every mob in view is held safely
     announceThreatWhisper = true,
     threatWhisperThreshold = 90,    -- percent
     whisperThrottle = 15,           -- seconds per player
@@ -160,7 +161,7 @@ NS:AddPage(area.key, {
     title = L["PAGE_CC"],
     build = function(page, parent)
         local y = Kit.PageHeader(parent, L["PAGE_CC"], L["ALERTS_CC_DESC"])
-        local card = Card(parent, L["CARD_ANNOUNCE"], y, 150)
+        local card = Card(parent, L["CARD_ANNOUNCE"], y, 180)
         page.cc = Kit.Checkbox(card, L["OPT_ANNOUNCE_CC"], L["OPT_ANNOUNCE_CC_DESC"], function(checked)
             cfg().announceCC = checked
         end)
@@ -169,12 +170,16 @@ NS:AddPage(area.key, {
             cfg().announceDisarm = checked
         end)
         page.disarm:SetPoint("TOPLEFT", 312, -38)
+        page.quietCC = Kit.Checkbox(card, L["OPT_QUIET_CC"], L["OPT_QUIET_CC_DESC"], function(checked)
+            cfg().quietCC = checked
+        end)
+        page.quietCC:SetPoint("TOPLEFT", 12, -68)
         page.throttle = Kit.Slider(card, L["OPT_ALERT_THROTTLE"], 3, 30, 1,
             function(v) return string.format(L["SECONDS"], v) end,
             function(v) cfg().alertThrottle = v end)
-        page.throttle:SetPoint("TOPLEFT", 12, -100)
+        page.throttle:SetPoint("TOPLEFT", 12, -130)
 
-        local try = Card(parent, L["CARD_TRY_IT"], y - 160, 76)
+        local try = Card(parent, L["CARD_TRY_IT"], y - 190, 76)
         local cc = TestButton(try, L["BTN_TEST_CC"], "cc")
         cc:SetPoint("TOPLEFT", 14, -42)
         local disarm = TestButton(try, L["BTN_TEST_DISARM"], "disarm")
@@ -183,6 +188,7 @@ NS:AddPage(area.key, {
     refresh = function(page)
         page.cc:SetChecked(cfg().announceCC)
         page.disarm:SetChecked(cfg().announceDisarm)
+        page.quietCC:SetChecked(cfg().quietCC)
         page.throttle:SetValue(cfg().alertThrottle)
     end,
 })
@@ -294,6 +300,7 @@ function area.command(args)
         print("  " .. string.format(L["STATUS_CHANNEL"], L["CHANNEL_" .. NS.AlertsAnnouncer:GetChannel()], c.forceChannel))
         print("  " .. string.format(L["STATUS_CC"], OnOff(c.announceCC), OnOff(c.announceDisarm), c.alertThrottle))
         print("  " .. string.format(L["STATUS_QUIET"], OnOff(c.quietWhenThreatSolid)))
+        print("  " .. string.format(L["STATUS_QUIET_CC"], OnOff(c.quietCC)))
         print("  " .. string.format(L["STATUS_WHISPER"], OnOff(c.announceThreatWhisper), c.threatWhisperThreshold))
     else
         for _, line in ipairs(area.commandHelp) do print("  " .. line) end

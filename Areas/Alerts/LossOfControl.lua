@@ -54,8 +54,22 @@ local function InBearForm()
     return false
 end
 
-local function Trigger(kind)
+-- Nobody has to act while every mob in view is held safely (option quietCC). Not remembered: when that changes during
+-- the same stun, the next key press announces it.
+local function QuietForThreat(kind)
+    if not NS.db.alerts.quietCC then return false end
+    local safe, mob = NS.AlertsThreat.AllSafe()
+    if safe then
+        NS:Debug(L["DEBUG_QUIET_CC"], L[kind])
+    elseif mob then
+        NS:Debug(L["DEBUG_CC_UNSAFE"], L[kind], mob)
+    end
+    return safe
+end
+
+local function Trigger(kind, isTest)
     if active[kind] then return end
+    if not isTest and QuietForThreat(kind) then return end
     active[kind] = true
     if NS.playerClass == "DRUID" and not InBearForm() then return end
     local target = Utils.GetSafeUnitName("target", nil)
@@ -149,6 +163,6 @@ end
 -- /bwk alerts test cc|disarm
 function LossOfControl:Simulate(kind)
     active[kind] = nil
-    Trigger(kind)
+    Trigger(kind, true)
     active[kind] = nil
 end

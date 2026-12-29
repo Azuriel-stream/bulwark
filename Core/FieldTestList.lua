@@ -108,6 +108,35 @@ FT:Define{
 }
 
 -- =========================================================================
+-- Alerts (kb/addons/Bulwark.md "Alerts: fewer messages")
+-- =========================================================================
+
+-- Can threat be read on every nameplate in combat, and does the game know the other tank? Done once a trash fight in a
+-- group had 2+ fighting mobs in view.
+FT:Define{
+    id = "alerts-plate-threat", kind = "auto", title = "Alerts: threat on nameplates in combat", inCombat = true,
+    when = function()
+        return InCombatLockdown() and Utils.GetGroupType() ~= "SOLO" and not Utils.ChatRestricted()
+    end,
+    probe = function(d)
+        local mobs = {}
+        for i, mob in ipairs(NS.AlertsThreat.FightingMobs()) do
+            mobs[i] = { lead = { pcall(UnitThreatLeadSituation, "player", mob) },
+                otherTank = NS.AlertsThreat.HeldByOtherTank(mob) }
+        end
+        if #mobs < 2 then return false end
+        d.mobs, d.members = mobs, {}
+        local raid = Utils.GetGroupType() == "RAID"
+        for i = 1, raid and GetNumGroupMembers() or GetNumSubgroupMembers() do
+            local unit = (raid and "raid" or "party") .. i
+            d.members[i] = { role = { pcall(UnitGroupRolesAssigned, unit) }, tank = NS.AlertsThreat.IsTank(unit),
+                state = { pcall(UnitThreatSituation, unit, "target") } }
+        end
+        return true
+    end,
+}
+
+-- =========================================================================
 -- Audit
 -- =========================================================================
 

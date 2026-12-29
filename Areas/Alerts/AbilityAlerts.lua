@@ -36,21 +36,19 @@ function AbilityAlerts.SetTracked(class, ability, on)
     cfg().abilities[class][ability] = on and true or false
 end
 
--- Solid threat: top of the mob's list and well ahead of second place (lead state 0 of 0-3).
--- UnitThreatLeadSituation is SecretWhenUnitThreatStateRestricted; player vs target reads fine in combat
--- [in-game]. Unknown (nil or secret) counts as not solid, so the alert still goes out.
-local function HasSolidThreat(unit)
-    if not UnitThreatLeadSituation then return false end
-    local ok, lead = pcall(UnitThreatLeadSituation, "player", unit)
-    return ok and Utils.SafeNumber(lead) == 0
-end
-
--- Taunts always announce; other abilities stay quiet while threat is solid (option quietWhenThreatSolid).
+-- Taunts always announce; other abilities stay quiet while your threat on the mob is solid or another tank holds it
+-- (option quietWhenThreatSolid).
 local function QuietForThreat(unit, failure)
     if cast.isTaunt or not cfg().quietWhenThreatSolid then return false end
-    if not HasSolidThreat(unit) then return false end
-    NS:Debug(L["DEBUG_QUIET_THREAT"], cast.ability, failure)
-    return true
+    local Threat = NS.AlertsThreat
+    if Threat.IsSolid(unit) then
+        NS:Debug(L["DEBUG_QUIET_THREAT"], cast.ability, failure)
+        return true
+    elseif Threat.HeldByOtherTank(unit) then
+        NS:Debug(L["DEBUG_QUIET_OTHER_TANK"], cast.ability, failure)
+        return true
+    end
+    return false
 end
 
 local function SpellName(spellID)
