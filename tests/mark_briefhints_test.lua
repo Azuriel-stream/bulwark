@@ -181,6 +181,23 @@ return function(_, t)
     notes(BRS, "The Beast", 16785, "Flamebreak", "Hits everyone near him for about 1,900")
     notes(BRS, "General Drakkisath", 16805, "Conflagration", "Takes the tank out for 10 s")
     t.eq(MK.MobAbilities[BRS]["Lord Victor Nefarius"], nil, "Nefarius only watches: a log doesn't bring him back")
+    -- The Barrow Deeps (recorded combat log, 2026-12-29): a raid. The statues and the Avatar aren't there before the pull, so
+    -- all five notes are Sonya's; nobody was seen interrupting her, so nobody is assigned.
+    local BARROW, SONYA = 3052, "Sonya Darkhallow"
+    t.eq(MK.MobAbilityInstances[BARROW], "The Barrow Deeps", "the raid has its name")
+    notes(BARROW, SONYA, "@Mark of the Raven", "Mark of the Raven", "Each statue beams one of the 3 players farthest from it")
+    notes(BARROW, SONYA, 1292387, "Shadow Strike", "Cuts the tank's armor by 95%%")
+    notes(BARROW, SONYA, 1292396, "Fan of Knives", "She jumps to a player far from her")
+    notes(BARROW, SONYA, 1305053, "Shadow Barrage", "Three times, 6 s apart")
+    notes(BARROW, SONYA, "@Avatar of Vengeance", "Avatar of Vengeance", "At about 22%%")
+    local sonya = { { name = SONYA, count = 1, boss = true,
+        spells = B.MobSpells(B.FindEntry(SONYA, BARROW), function(id) return hints[BARROW][SONYA][id] end) } }
+    B.Assign(sonya, { { short = "Tankard", tank = true, kit = B.KitFor("WARRIOR", 60, { known = function(ids) return ids[1] == 72 end, shield = true }) } })
+    local sonyaLines = B.BuildLines(sonya)
+    for _, l in ipairs(sonyaLines) do
+        t.ok(l:find("^%[Bulwark%] Note: ") or not l:find("^%[Bulwark%]"), "Sonya: notes only: " .. l)
+        t.ok(#l <= 255, "fits a chat line: " .. #l)
+    end
     -- Ordinary mob, but nobody can finish it with weapons (user's exception to "no notes for trash", 2026-12-28).
     local occultist = { { name = "Scholomance Occultist", count = 2, boss = false,
         spells = B.MobSpells(B.FindEntry("Scholomance Occultist", SCHOLO), function(id) return hints[SCHOLO]["Scholomance Occultist"][id] end) } }
