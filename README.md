@@ -161,7 +161,8 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Marks in dungeons:** marks other players put on are learned the same way, when you target the mob: the announcement names
   those mobs too, `/bwk mark plan` shows who wears an icon, and an icon on a mob Bulwark saw die is reused even when its
   corpse is out of range.
-- **Mobs page:** the mobs known in each zone, by name, page by page. In dungeons the list fills itself as you target mobs, and
+- **Mobs page:** the mobs known in each zone, by name, page by page. Type part of a name in the search field to see only those
+  mobs of the zone; it stays while you switch zones. In dungeons the list fills itself as you target mobs, and
   after each fight from the game's damage meter. Mobs that only appear when another mob summons them in a fight (Scorching Totem)
   are left out: there's nothing to mark before the pull. Each mob has one choice:
   - **Auto** (every mob starts here): Bulwark decides from what it knows about the mob; "Auto (boss)" means it's killed after the other mobs in the pull.
@@ -170,7 +171,7 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   - **CC:** gets a CC mark if one fits, else a tank mark.
   - **Ignore:** no mark.
 - **Briefing page:** per dungeon, every mob's casts with Bulwark's default priority; set your own (must, should,
-  info, ignore) and a note for the group. Saved by mob name, for every dungeon. A green check marks casts seen in
+  info, ignore) and a note for the group. Saved by mob name, for every dungeon. The search field works as on the Mobs page. A green check marks casts seen in
   play; grey text in a note box is a curated hint. See Briefing below.
 - **Options:** planned icons above nameplates, Shift-hover to select a pack, only nearby mobs in view, record new
   mob types in dungeons, learn mob names and marks in dungeons.

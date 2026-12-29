@@ -850,14 +850,17 @@ end
 -- its casts once (passives left out): { mob = name, boss = bool } and { mob, spell, auto, autoSource, override }.
 -- auto = the priority without your override (data rules or a hint). usefulOnly: leaves out the casts Briefing ignores
 -- unless you changed or noted them, and mobs with nothing left (most of the list: instants, nothing to do about them).
-function Briefing.AbilityRows(instanceID, usefulOnly)
+-- search: only mobs whose name matches (MobDB.NameMatches), each with all its casts.
+function Briefing.AbilityRows(instanceID, usefulOnly, search)
     local mobs = {}
     for name in pairs(MK.MobAbilities and MK.MobAbilities[instanceID] or {}) do mobs[name] = true end
     for name in pairs(Briefing.LearnedMobs(instanceID)) do mobs[name] = true end
     local names, entries = {}, {}
     for name in pairs(mobs) do
-        names[#names + 1] = name
-        entries[name] = Briefing.FindEntry(name, instanceID)
+        if MK.MobDB.NameMatches(name, search) then
+            names[#names + 1] = name
+            entries[name] = Briefing.FindEntry(name, instanceID)
+        end
     end
     table.sort(names, function(a, b)
         local ba, bb = entries[a].boss == true, entries[b].boss == true

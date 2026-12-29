@@ -102,12 +102,21 @@ function MobDB.MoveToInstance(to, instanceID, area)
     if moved then MK:Fire("MOBDB_CHANGED") end
 end
 
+-- Does a mob's name contain the text typed in a search field? Upper or lower case, plain text; blank = every mob.
+function MobDB.NameMatches(name, search)
+    search = strtrim(search or ""):lower()
+    return search == "" or name:lower():find(search, 1, true) ~= nil
+end
+
 -- Entries of a zone as rows { key = name, entry, label }, A-Z.
-function MobDB:Entries(zone)
+-- search: only the names that match (MobDB.NameMatches).
+function MobDB:Entries(zone, search)
     local data = MK.db.mobs[zone]
     local rows = {}
     for name, entry in pairs(data and data.names or {}) do
-        table.insert(rows, { key = name, entry = entry, label = name })
+        if MobDB.NameMatches(name, search) then
+            table.insert(rows, { key = name, entry = entry, label = name })
+        end
     end
     table.sort(rows, function(a, b) return a.key < b.key end)
     return rows

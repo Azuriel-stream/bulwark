@@ -222,6 +222,13 @@ mobsPage = NS:AddPage(area.key, {
         Kit.Tooltip(page.zoneDrop, L["MOBS_ZONE_PICK"], L["MOBS_ZONE_PICK_DESC"])
         page.nextZone = Kit.Button(parent, L["BTN_NEXT"], 28, function() StepZone(1) end)
         page.nextZone:SetPoint("LEFT", page.zoneDrop, "RIGHT", 6, 0)
+        -- Part of a name filters the zone's list (user, 2026-12-29). Stays when you change zone, so you can look for a mob in several.
+        page.search = Kit.SearchBox(parent, L["MOBS_SEARCH"], function()
+            page.page = 1
+            page:refresh()
+        end)
+        page.search:SetPoint("TOPLEFT", page.nextZone, "TOPRIGHT", 10, 0)
+        page.search:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
 
         local card = Card(parent, nil, -34, MOB_ROWS * MOB_ROW_H + 50)
         page.empty = Kit.Paragraph(card, L["MOBS_EMPTY"], 600, 12, C.muted)
@@ -248,7 +255,8 @@ mobsPage = NS:AddPage(area.key, {
         end
         -- Until you pick a zone the page follows you.
         if not (found and page.picked) then page.zone, page.picked = here or zones[1], nil end
-        local entries = page.zone and MK.MobDB:Entries(page.zone) or {}
+        local search = strtrim(page.search:GetText() or "")
+        local entries = page.zone and MK.MobDB:Entries(page.zone, search) or {}
         page.zoneDrop:Refresh()
         page.zoneDrop:SetActive(#zones > 0)
         page.prevZone:SetActive(#zones > 1)
@@ -259,6 +267,8 @@ mobsPage = NS:AddPage(area.key, {
         page.prevPage:SetActive(page.page > 1)
         page.nextPage:SetActive(page.page < pages)
         page.empty:SetShown(#entries == 0)
+        page.empty:SetText((search ~= "" and page.zone and #MK.MobDB:Entries(page.zone) > 0)
+            and string.format(L["MOBS_NO_MATCH"], page.zone, search) or L["MOBS_EMPTY"])
         for i, row in ipairs(page.rows) do
             local data = entries[(page.page - 1) * MOB_ROWS + i]
             rowData[i] = data
@@ -279,7 +289,7 @@ mobsPage = NS:AddPage(area.key, {
 -- Columns are anchored to the card's edges (the window scales: fixed widths ran past the card [in-game 2026-11-15]).
 ---------------------------------------------------------------------------------------------------------------
 
-local BRIEF_ROWS = 12
+local BRIEF_ROWS = 11
 local BRIEF_ROW_H = 26
 local BRIEF_HEAD_H = 22
 -- x of each column inside a row (rows start 10 px into the card); the note column runs to the row's right edge.
@@ -412,13 +422,31 @@ local function BriefRow(parent, i)
     return row
 end
 
+-- Before other rows are shown (page, dungeon, search...): saves the note you're typing. Its box stays focused when you click a
+-- button, and would save to whichever mob its row shows by then.
+local function FinishNote()
+    for i, row in ipairs(briefPage.rows) do
+        if row.note:HasFocus() then
+            SaveNote(i, row.note)
+            row.note.cancel = true      -- saved: losing the focus must not save again
+            row.note:ClearFocus()
+        end
+    end
+end
+
+-- Shows other rows: dungeon and page if given, else the first page of the same dungeon.
+local function ShowBrief(instance, pageNo)
+    FinishNote()
+    briefPage.instance, briefPage.page = instance or briefPage.instance, pageNo or 1
+    briefPage:refresh()
+end
+
 local function StepBriefZone(delta)
     local list = BriefInstances()
     local idx = 1
     for i, z in ipairs(list) do if z.id == briefPage.instance then idx = i end end
     idx = (idx - 1 + delta) % #list + 1
-    briefPage.instance, briefPage.page = list[idx].id, 1
-    briefPage:refresh()
+    ShowBrief(list[idx].id)
 end
 
 briefPage = NS:AddPage(area.key, {
@@ -428,7 +456,7 @@ briefPage = NS:AddPage(area.key, {
         page.page = 1
         page.prevZone = Kit.Button(parent, L["BTN_PREV"], 28, function() StepBriefZone(-1) end)
         page.prevZone:SetPoint("TOPLEFT", 0, 0)
-        page.zoneDrop = Kit.Dropdown(parent, 220, function()
+        page.zoneDrop = Kit.Dropdown(parent, 320, function()
             local opts = {}
             for _, z in ipairs(BriefInstances()) do
                 local label = z.name
@@ -436,28 +464,29 @@ briefPage = NS:AddPage(area.key, {
                 opts[#opts + 1] = { key = z.id, label = label }
             end
             return opts
-        end, function() return page.instance end, function(id)
-            page.instance, page.page = id, 1
-            page:refresh()
-        end)
+        end, function() return page.instance end, function(id) ShowBrief(id) end)
         page.zoneDrop:SetPoint("LEFT", page.prevZone, "RIGHT", 6, 0)
         page.nextZone = Kit.Button(parent, L["BTN_NEXT"], 28, function() StepBriefZone(1) end)
         page.nextZone:SetPoint("LEFT", page.zoneDrop, "RIGHT", 6, 0)
+        -- As on Mobs: part of a mob's name, stays when you change dungeon.
+        page.search = Kit.SearchBox(parent, L["BRIEF_PAGE_SEARCH"], function() ShowBrief() end)
+        page.search:SetPoint("TOPLEFT", page.nextZone, "TOPRIGHT", 10, 0)
+        page.search:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
         -- The tile switch lives here (was Marking > Options, which is about pack planning).
         page.tile = Kit.Checkbox(parent, L["OPT_BRIEF_TILE"], L["OPT_BRIEF_TILE_DESC"], function(checked)
             MK:Set("briefTile", checked)
             MK.BriefingTile:Refresh()
         end)
-        page.tile:SetPoint("LEFT", page.nextZone, "RIGHT", 14, 0)
+        page.tile:SetPoint("TOPLEFT", 0, -28)
         -- Off each session: the short list is what needs attention, the rest is for the odd note.
         page.showAll = Kit.Checkbox(parent, L["BRIEF_SHOW_ALL"], L["BRIEF_SHOW_ALL_DESC"], function(checked)
-            page.all, page.page = checked, 1
-            page:refresh()
+            page.all = checked
+            ShowBrief()
         end)
         page.showAll:SetPoint("LEFT", page.tile.Text, "RIGHT", 14, 0)
 
         local cardH = BRIEF_HEAD_H + BRIEF_ROWS * BRIEF_ROW_H + 18
-        local card = Card(parent, nil, -34, cardH)
+        local card = Card(parent, nil, -58, cardH)
         -- Column headings
         local heads = { { COL_SPELL, "BRIEF_COL_SPELL" }, { COL_DEFAULT, "BRIEF_COL_DEFAULT" },
                         { COL_YOURS, "BRIEF_COL_YOURS" }, { COL_NOTE, "BRIEF_COL_NOTE" } }
@@ -477,12 +506,12 @@ briefPage = NS:AddPage(area.key, {
         page.empty = Kit.Paragraph(card, L["BRIEF_PAGE_EMPTY"], 420, 12, C.muted)
         page.empty:SetPoint("TOPLEFT", 10 + COL_SPELL, -10 - BRIEF_HEAD_H - 8)
 
-        local by = -34 - cardH - 8
-        page.nextPage = Kit.Button(parent, L["BTN_NEXT"], 28, function() page.page = page.page + 1; page:refresh() end)
+        local by = -58 - cardH - 8
+        page.nextPage = Kit.Button(parent, L["BTN_NEXT"], 28, function() ShowBrief(nil, page.page + 1) end)
         page.nextPage:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, by)
         page.pageText = Kit.Text(parent, 12)
         page.pageText:SetPoint("RIGHT", page.nextPage, "LEFT", -8, 0)
-        page.prevPage = Kit.Button(parent, L["BTN_PREV"], 28, function() page.page = page.page - 1; page:refresh() end)
+        page.prevPage = Kit.Button(parent, L["BTN_PREV"], 28, function() ShowBrief(nil, page.page - 1) end)
         page.prevPage:SetPoint("RIGHT", page.pageText, "LEFT", -8, 0)
         -- What the priorities do, in one place (instead of a tooltip per row)
         page.help = Kit.Paragraph(parent, L["BRIEF_PAGE_HELP"], 400, 11, C.muted)
@@ -499,8 +528,20 @@ briefPage = NS:AddPage(area.key, {
             page.instance = Known(here) and here or 389   -- Ragefire Chasm
         end
         page.zoneDrop:Refresh()
-        local rows = MK.Briefing.AbilityRows(page.instance, not page.all)
+        local search = strtrim(page.search:GetText() or "")
+        local rows = MK.Briefing.AbilityRows(page.instance, not page.all, search)
         page.empty:SetShown(#rows == 0)
+        if #rows == 0 then
+            local text = L["BRIEF_PAGE_EMPTY"]
+            if search ~= "" and not page.all and #MK.Briefing.AbilityRows(page.instance, false, search) > 0 then
+                text = string.format(L["BRIEF_PAGE_NO_MATCH_SHORT"], search)
+            elseif search ~= "" then
+                local name = "?"
+                for _, z in ipairs(BriefInstances()) do if z.id == page.instance then name = z.name end end
+                text = string.format(L["BRIEF_PAGE_NO_MATCH"], name, search)
+            end
+            page.empty:SetText(text)
+        end
         local pages = math.max(1, math.ceil(#rows / BRIEF_ROWS))
         page.page = math.max(1, math.min(page.page or 1, pages))
         page.pageText:SetText(string.format(L["MOBS_PAGE"], page.page, pages))
@@ -647,6 +688,13 @@ NS:AddPage(area.key, {
 
 MK:On("SETUP_CHANGED", function() RefreshIfShown(teamPage) end)
 MK:On("MOBDB_CHANGED", function() RefreshIfShown(mobsPage) end)
+-- Closing the window empties the searches: next time the whole list is there.
+NS:On("WINDOW_CHANGED", function(shown)
+    if shown then return end
+    for _, page in ipairs({ mobsPage, briefPage }) do
+        if page.search then page.search:SetText("") end
+    end
+end)
 
 ---------------------------------------------------------------------------------------------------------------
 -- /bwk mark ...: from TankMarkForever UI/Commands.lua

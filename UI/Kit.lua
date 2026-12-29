@@ -535,6 +535,61 @@ function Kit.Slider(parent, text, minVal, maxVal, step, format, onChange, deferr
     return slider
 end
 
+-- Search field: grey placeholder while empty, an x that empties it while there's text. onChange() runs on every change of
+-- the text; read it with GetText(). Enter and Esc leave the field and keep the text. (From CourierForever's Kit.EditBox.)
+function Kit.SearchBox(parent, placeholder, onChange)
+    local e = CreateFrame("EditBox", nil, parent)
+    e:SetHeight(24)
+    e:SetAutoFocus(false)
+    e:SetFont(FontFile(), 12, "")
+    e:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
+    e:SetTextInsets(8, 24, 0, 0)
+    Kit.Fill(e, C.card)
+    e.edges = Kit.Border(e, C.cardBorder)
+    e.focused = false
+    e.placeholder = Kit.Text(e, 12, C.muted)
+    e.placeholder:SetPoint("LEFT", 8, 0)
+    e.placeholder:SetText(placeholder)
+
+    local x = CreateFrame("Button", nil, e)
+    x:SetSize(18, 18)
+    x:SetPoint("RIGHT", -3, 0)
+    local lines = {}
+    for i, angle in ipairs({ -math.pi / 4, math.pi / 4 }) do
+        local t = Kit.Fill(x, C.muted, "OVERLAY")
+        t:ClearAllPoints()
+        t:SetPoint("CENTER")
+        t:SetSize(10, 1.5)
+        t:SetRotation(angle)
+        Snap(t)
+        lines[i] = t
+    end
+    x:SetScript("OnEnter", function() Kit.SetBorderColor(lines, C.goldText) end)
+    x:SetScript("OnLeave", function() Kit.SetBorderColor(lines, C.muted) end)
+    x:SetScript("OnClick", function()
+        e:SetText("")
+        e:ClearFocus()
+    end)
+    x:Hide()
+    e.clear = x
+
+    local function Paint()
+        local empty = (e:GetText() or "") == ""
+        e.placeholder:SetShown(empty and not e.focused)
+        x:SetShown(not empty)
+        Kit.SetBorderColor(e.edges, e.focused and C.goldDim or C.cardBorder)
+    end
+    e:SetScript("OnEditFocusGained", function() e.focused = true; Paint() end)
+    e:SetScript("OnEditFocusLost", function() e.focused = false; Paint() end)
+    e:SetScript("OnEscapePressed", function() e:ClearFocus() end)
+    e:SetScript("OnEnterPressed", function() e:ClearFocus() end)
+    e:SetScript("OnTextChanged", function()
+        Paint()
+        onChange()
+    end)
+    return e
+end
+
 -- Section card with an optional gold title and a hairline under it. Content starts 38 px below the top.
 function Kit.Card(parent, title)
     local card = CreateFrame("Frame", nil, parent)
