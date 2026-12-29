@@ -43,12 +43,20 @@ return function(_, t)
         for _, s in ipairs(A.Spells(MK.MobAbilities[map][mob])) do if s.id == id then got = s.damage end end
         t.ok(got and got >= low and got <= high, ("%s %d: %s, expected %d-%d"):format(mob, id, tostring(got), low, high))
     end
-    near(2999, "The Abandoned", 14907, 40, 80)            -- Frost Nova: 33 a hit, area x2 (was 351)
+    near(2999, "The Abandoned", 14907, 80, 160)           -- Frost Nova: 23 a hit by the data (33 logged), around her x4 (was 351)
     near(2999, "Skeletal Mage", 18266, 50, 90)            -- Curse of Agony: 15 a tick, 5 ticks (was 497)
-    near(2999, "Rath'mael", 13376, 50, 50)                -- Fire Shield: flat 1 + 1.2 per level = 25, area x2 (was 2)
+    near(2999, "Rath'mael", 13376, 100, 100)              -- Fire Shield: flat 1 + 1.2 per level = 25, around him x4 (was 2)
     near(2999, "Viktor the Vile", 3358, 45, 45)           -- Leech Poison: flat 15 a tick
-    near(2974, "Unbound Spirit", 1248008, 1200, 1450)     -- Fire Nova, new in Forever: 663 a hit, area x2 (was 40)
-    near(STRAT, "Crimson Battle Mage", 15253, 1400, 1700) -- Arcane Explosion: 789 a hit, area x2
+    near(2974, "Unbound Spirit", 1248008, 2400, 2900)     -- Fire Nova, new in Forever: 663 a hit, around it x4 (was 40)
+    near(STRAT, "Crimson Battle Mage", 15253, 2800, 3400) -- Arcane Explosion: 789 a hit, around him x4
+    near(229, "Rage Talon Fire Tongue", 16635, 2700, 3300) -- Fire Nova: hit 5 players a cast (Upper Blackrock Spire log)
+    near(229, "Rage Talon Fire Tongue", 16144, 1600, 1850) -- Fire Blast: one player
+    near(229, "Rage Talon Captain", 16169, 1450, 1600)     -- Arcing Smash: a weapon attack in a cone, still x2
+
+    -- 2b'. So the Fire Tongues come before the Captain (he had the skull in all 4 packs they shared, 2026-12-29).
+    local function threat(name) return (A.DangerOf(name, 229)) / A.HealthOf(name, 229) end
+    t.ok(threat("Rage Talon Fire Tongue") > threat("Rage Talon Captain"), "Fire Tongue before Captain")
+    t.ok(threat("Rage Talon Captain") > threat("Blackhand Assassin") and threat("Blackhand Assassin") > threat("Blackhand Iron Guard"), "the rest as before")
 
     -- 2c. Danger only from this instance's data: a Spider elsewhere casts, the ones in Ruins of Lordaeron don't.
     local _, _, spiderAt = A.Find("Spider", 2999)

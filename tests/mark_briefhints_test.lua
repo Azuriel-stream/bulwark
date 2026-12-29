@@ -173,6 +173,14 @@ return function(_, t)
     notes(SHAPER, "Tor'Rel", 1287756, "Fiery Talons", "Stacks on the tank")
     notes(SCHOLO, "Darkmaster Gandling", 17950, "Shadow Portal", "Sends one player alone")
     notes(SCHOLO, "Doctor Theolen Krastinov", 8269, "Enrage", "Enrages at half health")
+    -- Upper Blackrock Spire (recorded combat log, 2026-12-29).
+    local BRS = 229
+    notes(BRS, "Pyroguard Emberseer", 16079, "Fire Nova", "Hits everyone near him for about 2,000")
+    notes(BRS, "Warchief Rend Blackhand", 13736, "Whirlwind", "Hits everyone near him for up to 2,000")
+    notes(BRS, "Warchief Rend Blackhand", "@Arena waves", "Arena waves", "Seven waves about 70 s apart, then Gyth")
+    notes(BRS, "The Beast", 16785, "Flamebreak", "Hits everyone near him for about 1,900")
+    notes(BRS, "General Drakkisath", 16805, "Conflagration", "Takes the tank out for 10 s")
+    t.eq(MK.MobAbilities[BRS]["Lord Victor Nefarius"], nil, "Nefarius only watches: a log doesn't bring him back")
     -- Ordinary mob, but nobody can finish it with weapons (user's exception to "no notes for trash", 2026-12-28).
     local occultist = { { name = "Scholomance Occultist", count = 2, boss = false,
         spells = B.MobSpells(B.FindEntry("Scholomance Occultist", SCHOLO), function(id) return hints[SCHOLO]["Scholomance Occultist"][id] end) } }

@@ -54,6 +54,13 @@ return function(_, t)
     t.ok(not A.ParseSpell("1;cc;500;combat;0;0;").quick, "a kickable short cast isn't touched")
     t.ok(not A.ParseSpell("1;cc;0;combat;0;0;CN").quick, "a channel isn't touched")
 
+    -- 2b. Encage (Upper Blackrock Spire log, 2026-12-29): kick-proof, but any hit on the caster ends it: no stunner is sent.
+    sim.spells[16045] = "Encage"
+    local encage = Get(BRS, "Blackhand Incarcerator", 16045)
+    t.ok(encage and encage.anyhit and encage.nokick and B.DefaultPriority(encage) == "ignore", "Encage ignored")
+    t.eq(Brief(BRS, { "Blackhand Incarcerator" }), "", "nothing to say about Incarcerators")
+    t.ok(not A.Unkickable("Blackhand Incarcerator", BRS, false), "no reason for a CC mark either")
+
     -- 3. Channels any hit ends: nobody, no line, also with a logged interrupt (flag K).
     for _, m in ipairs({ { BRD, "Doomforge Craftsman", 13951 }, { BRS, "Blackhand Dragon Handler", 16637 } }) do
         local s = Get(m[1], m[2], m[3])
