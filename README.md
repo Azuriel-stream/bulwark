@@ -179,6 +179,10 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
 - **Keys:** the current bindings.
 - **HUD:** a small always-on list of the marks; click a mark to switch it off for the next pulls, right-click to
   open the Team page, click the title to collapse it.
+- **CC mark suggestion:** in a dungeon Bulwark has data for, when nobody in the group has a CC mark but someone's crowd
+  control works on at least a quarter of its elites, a line under the HUD offers one ("Lumen: add a Polymorph mark?").
+  Left-click adds it, on a mark you had switched off if there is one; right-click hides it for that dungeon until you
+  reload. Bulwark never adds it by itself. Warlocks are only suggested for Banish: feared mobs fetch others.
 - **Pack list (experimental, off by default: Options):** out of combat, the mobs of the pack in view under the HUD, each
   with its planned mark. Click two mobs to swap their marks; right-click one to choose a mark, no mark or automatic;
   hover one to light up its nameplate. Changes count for this pack only and are never saved: they're gone once a mob's

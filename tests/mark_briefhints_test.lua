@@ -180,6 +180,11 @@ return function(_, t)
     notes(BRS, "Warchief Rend Blackhand", "@Arena waves", "Arena waves", "Seven waves about 70 s apart, then Gyth")
     notes(BRS, "The Beast", 16785, "Flamebreak", "Hits everyone near him for about 1,900")
     notes(BRS, "General Drakkisath", 16805, "Conflagration", "Takes the tank out for 10 s")
+    -- Lower Blackrock Spire (recorded combat log, 2026-12-30).
+    notes(BRS, "Mother Smolderweb", 16104, "Crystallize", "Stuns everyone in front of her for 6 s")
+    notes(BRS, "Halycon", "@Gizrul the Slavener", "Gizrul the Slavener", "Gizrul the Slavener attacks about 5 s after")
+    notes(BRS, "Overlord Wyrmthalak", "@Adds", "Adds", "Two adds join at about 70%% health")
+    notes(BRS, "War Master Voone", 16075, "Throw Axe", "Hits the tank for up to 1,300")
     t.eq(MK.MobAbilities[BRS]["Lord Victor Nefarius"], nil, "Nefarius only watches: a log doesn't bring him back")
     -- The Barrow Deeps (recorded combat log, 2026-12-29): a raid. The statues and the Avatar aren't there before the pull, so
     -- all five notes are Sonya's; nobody was seen interrupting her, so nobody is assigned.

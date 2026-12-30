@@ -158,6 +158,29 @@ local function CreateHUD()
     end
     f.rows = {}
     for i = 1, 8 do f.rows[i] = CreateRow(f) end
+
+    -- Last line: someone here could take a CC mark and nobody has one (Team:SuggestCC). Left-click adds it, right-click hides it.
+    local s = CreateFrame("Button", "Bulwark_MarkHUDSuggest", f)
+    s:SetSize(WIDTH - 12, ROW_H)
+    s:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    s.icon = s:CreateTexture(nil, "ARTWORK")
+    s.icon:SetSize(16, 16)
+    s.icon:SetPoint("LEFT", 18, 0)
+    s.icon:SetTexture(Utils.ICON_TEXTURE)
+    s.icon:SetAlpha(0.6)
+    s.text = s:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    s.text:SetPoint("LEFT", s.icon, "RIGHT", 5, 0)
+    s.text:SetPoint("RIGHT", 0, 0)
+    s.text:SetJustifyH("LEFT")
+    s.text:SetWordWrap(false)
+    s:SetScript("OnClick", function(_, button)
+        GameTooltip:Hide()          -- the line goes away under the mouse
+        if button == "RightButton" then MK.Team:DeclineCC() else MK.Team:AcceptCC() end
+    end)
+    Tooltip(s, function() return L["HUD_SUGGEST_TITLE"] end, function()
+        return L["HUD_SUGGEST_DESC"] .. (InCombatLockdown() and ("\n" .. L["HUD_COMBAT"]) or "")
+    end)
+    f.suggest = s
     return f
 end
 
@@ -183,6 +206,18 @@ end
 -- For the pack list, which hangs under the HUD (nil before Marking is first enabled).
 function HUD:GetFrame() return hud end
 
+-- The CC mark suggestion at height y, if there is one. Returns the height below it.
+local function ShowOffer(y)
+    local offer = MK.Team:SuggestCC()
+    hud.suggest:SetShown(offer ~= nil)
+    if not offer then return y end
+    hud.suggest:ClearAllPoints()
+    hud.suggest:SetPoint("TOPLEFT", 6, y)
+    hud.suggest.icon:SetTexCoord(Utils.IconTexCoord(offer.icon))
+    hud.suggest.text:SetText(string.format(L["HUD_SUGGEST"], Utils.ClassColored(offer.short, offer.class), L[offer.spell]))
+    return y - ROW_H - 2
+end
+
 function HUD:Refresh()
     if not hud then return end
     local collapsed = MK.db.hud.collapsed
@@ -207,7 +242,7 @@ function HUD:Refresh()
     for _, h in pairs(hud.headers) do h:Hide() end
     for _, r in ipairs(hud.rows) do r:Hide(); rowIndex[r] = nil end
     if collapsed then
-        hud:SetHeight(TITLE_H)
+        hud:SetHeight(-ShowOffer(-TITLE_H))     -- also while collapsed: that's how the HUD is mostly kept
         return
     end
 
@@ -245,6 +280,7 @@ function HUD:Refresh()
         end
         if not first then y = y - 4 end
     end
+    y = ShowOffer(y)
     hud:SetHeight(-y + 2)
 end
 

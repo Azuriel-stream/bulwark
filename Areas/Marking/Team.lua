@@ -195,6 +195,64 @@ function Team:MoveRow(i, delta)
     Changed()
 end
 
+-- Suggesting a CC mark (user, 2026-12-30: offered, never set by itself). In a dungeon Bulwark has data for, when the group has
+-- someone whose CC works on enough of its mobs and no CC row is anyone's here. A CC row of a player in the group counts even
+-- when it's off: the leader switched it off.
+local CC_WORTH = 0.25       -- of the dungeon's elites; below that the mark would mostly stay unused
+local TANK_MARKS = 3        -- the first tank marks are never taken for it
+local declined = {}         -- [player] = instance ID, until the next login or /reload
+
+-- The row to use: a CC row nobody here fills, else a tank mark that is off, else one after the third. Never skull, nor a tank's own.
+local function SpareRow()
+    local off, late, on = nil, nil, 0
+    for i, row in ipairs(Team:Rows()) do
+        if row.role == "CC" then return i end
+        if row.role == "TANK" then
+            if not row.off then on = on + 1 end
+            if not row.player and row.icon ~= 8 then
+                if row.off then off = off or i elseif on > TANK_MARKS then late = late or i end
+            end
+        end
+    end
+    return off or late
+end
+
+-- { index = setup row, icon, player = full name, short, class, spell = text key } or nil.
+function Team:SuggestCC()
+    local instanceID = MK.Plates and MK.Plates.inInstance and MK.Plates.instanceID
+    local shares = instanceID and IsInGroup() and MK.Packs.CCShares(instanceID)
+    if not shares then return nil end
+    for _, row in ipairs(Team:Rows()) do
+        local m = row.role == "CC" and row.player and Team:FindMember(row.player)
+        if m and MK.Rules.HasCC(m.class) then return nil end
+    end
+    local best
+    for _, m in ipairs(Team:Members()) do
+        local share = m.class and shares[m.class] or 0
+        if share >= CC_WORTH and declined[m.name] ~= instanceID and (not best or share > shares[best.class]) then best = m end
+    end
+    local index = best and SpareRow()
+    if not index then return nil end
+    return { index = index, icon = Team:Rows()[index].icon, player = best.name, short = best.short, class = best.class,
+             spell = best.class == "WARLOCK" and "CC_BANISH" or Team.CC_SPELL[best.class] }
+end
+
+function Team:AcceptCC()
+    local s = Team:SuggestCC()
+    if not s then return end
+    local row = Team:Rows()[s.index]
+    row.role, row.player, row.off = "CC", s.player, nil
+    MK:Print(L["CC_ADDED"], Utils.IconName(s.icon), s.short, L[s.spell])
+    Changed()
+end
+
+function Team:DeclineCC()
+    local s = Team:SuggestCC()
+    if not s then return end
+    declined[s.player] = MK.Plates.instanceID
+    Changed()
+end
+
 function Team:Reset()
     MK.char.setup = MK.CopyTable(MK.DefaultCharConfig.setup)
     Changed()

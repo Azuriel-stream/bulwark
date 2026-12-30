@@ -155,6 +155,36 @@ function Packs.Guess(recs, view, instanceID)
     return guesses
 end
 
+-- How much of an instance each class can crowd-control: { [class] = share of its elites, 0-1 }, or nil without data. Counts
+-- spawns whose type and immunities allow the CC, bosses left out. A warlock's Fear doesn't count: feared mobs fetch others.
+local shares = {}
+function Packs.CCShares(instanceID)
+    local zone = Zone(instanceID)
+    if not zone then return nil end
+    if shares[instanceID] then return shares[instanceID] end
+    local mobs, share, total = {}, {}, 0
+    for _, variants in pairs(MK.InstanceMobs and MK.InstanceMobs[instanceID] or {}) do
+        for _, v in ipairs(variants) do
+            local row = Rules.ParseVariant(v)
+            if row and row.t ~= "C" then mobs[row.name] = row end
+        end
+    end
+    for name, row in pairs(mobs) do
+        local mob, ctype = zone.byName[name], Rules.TypeName(row.t)
+        if mob and mob.elite and not row.boss then
+            total = total + mob.n
+            for _, class in ipairs(Rules.CCMap[ctype] or {}) do
+                if not (class == "WARLOCK" and ctype == "Humanoid") and not Rules.CCImmune(class, ctype, row.immune) then
+                    share[class] = (share[class] or 0) + mob.n
+                end
+            end
+        end
+    end
+    for class, n in pairs(share) do share[class] = n / total end
+    shares[instanceID] = share
+    return share
+end
+
 -- The evidence for the shell: every living hostile mob with a plate, already marked or not.
 local function View()
     local view = {}
