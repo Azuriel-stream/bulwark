@@ -274,7 +274,8 @@ these values, so the pages keep the last ones).
   where it is. Each place has its own list of gear sets, flasks, elixirs, potions, food, weapon stones and oils, with amounts; it
   starts as a suggestion for your class, and **Edit list** makes it yours. What you already have is listed
   below what's missing. **Add** offers what makes sense for your class, level and weapons: the best of each kind and
-  what comes close. Its search field finds everything else you could use. Food and stones can be "any", or one you pick; items
+  what comes close. That includes special items such as jujus, Blasted Lands
+  buffs and rum, and explosives if you have the Engineering skill for them. Its search field finds everything else you could use. Food and stones can be "any", or one you pick; items
   Bulwark doesn't know can be dropped from your bags on **Add**. At the bank, the panel lists what it can hand you: **Take out**,
   **Take all**, or **Not needed** when plans changed (for the next 12 hours). If you enter the place without something on
   the list, an Audit tile says so; click it to hide it for that run (switch: Audit > Gear).

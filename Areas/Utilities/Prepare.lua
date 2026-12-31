@@ -38,7 +38,7 @@ local function Changed() NS:Fire("PREPARE_CHANGED") end
 local placeByKey, known = {}, {}        -- known[itemID] = { kind =, level =, name =, uses =, class = }
 for _, p in ipairs(Prepare.PLACES) do placeByKey[p.key] = p end
 for kind, list in pairs(NS.Consumables) do
-    for _, x in ipairs(list) do known[x[1]] = { kind = kind, level = x[2], name = x[3], uses = x[4], class = x.class } end
+    for _, x in ipairs(list) do known[x[1]] = { kind = kind, level = x[2], name = x[3], uses = x[4], class = x.class, eng = x.eng } end
 end
 
 function Prepare.PlaceName(key) return L["PREP_PLACE_" .. key] end
@@ -78,7 +78,21 @@ end
 -- Does this word matter to the class? Crit next to a stat is an extra, not the reason to take something.
 local function Wanted(word, wants) return not wants or wants[(word:gsub("%d+$", ""))] == true end
 
+-- Engineering skill: 0 = not an engineer, nil = can't tell.
+local function Engineering()
+    local ok, a, b = pcall(function() return GetProfessions() end)
+    if not ok then return nil end
+    for _, index in pairs({ a or false, b or false }) do
+        if index then
+            local fine, rank, line = pcall(function() return select(3, GetProfessionInfo(index)), (select(7, GetProfessionInfo(index))) end)
+            if fine and line == 202 and type(rank) == "number" then return rank end
+        end
+    end
+    return 0
+end
+
 local function Usable(x, level)
+    if x.eng and (Engineering() or x.eng) < x.eng then return false end
     local bit = CLASS_BIT[NS.playerClass]
     return x.level <= level and not (x.class and bit and math.floor(x.class / bit) % 2 == 0)
 end
@@ -294,7 +308,7 @@ function Prepare:Reset(key)
     Changed()
 end
 
-local DEFAULT_N = { flask = 1, elixir = 3, potion = 5, food = 5, weapon = 5, other = 5 }
+local DEFAULT_N = { flask = 1, elixir = 3, potion = 5, food = 5, drink = 5, weapon = 5, extra = 2, engineer = 5, other = 5 }
 function Prepare.DefaultAmount(itemID) return known[itemID] and DEFAULT_N[known[itemID].kind] or 1 end
 function Prepare.DefaultAny(kind) return kind == "weapon" and NS.playerClass == "PALADIN" and 1 or DEFAULT_N[kind] end
 
@@ -315,7 +329,7 @@ end
 -- What to offer (the page's Add list)
 ---------------------------------------------------------------------------------------------------------------
 
-Prepare.KINDS = { "flask", "elixir", "potion", "food", "weapon", "other" }
+Prepare.KINDS = { "flask", "elixir", "potion", "food", "drink", "weapon", "extra", "engineer", "other" }
 
 -- Items of a kind for this place, best first: those that make sense, and the others you could use (weaker, for another
 -- role or weapon): the page finds these only by name.

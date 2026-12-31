@@ -84,6 +84,32 @@ return function(sim, t)
     check("WARRIOR", "elixir", { "Elixir of Lesser Defense" }, { "Elixir of the Mongoose" })
     check("WARRIOR", "food", { "Succulent Pork Ribs" }, { "Goretusk Liver Pie" })
     sim.units.player.level = 60
+    -- what the guides name beyond flasks, elixirs, potions and food
+    local skill = 0
+    env.GetProfessions = function() return nil, 7 end
+    env.GetProfessionInfo = function(i) if i == 7 then return "Engineering", 1, skill, 300, 0, 0, 202 end end
+    check("WARRIOR", "extra", { "Juju Power", "Juju Might", "R.O.I.D.S.", "Lung Juice Cocktail", "Ground Scorpok Assay", "Whipper Root Tuber",
+        "Dragonbreath Chili" }, { "Dark Rune", "Demonic Rune" })
+    check("PALADIN", "extra", { "Dark Rune", "Demonic Rune", "Juju Might" }, {})
+    check("WARRIOR", "drink", { "Rumsey Rum Black Label" }, { "Rumsey Rum Dark", "Gordok Green Grog" })
+    check("WARRIOR", "engineer", { "SAF-T Clever Dynamite", "EZ-Thro Dark Bomb" }, { "Goblin Sapper Charge", "Dense Dynamite" })
+    skill = 249
+    check("WARRIOR", "engineer", { "Goblin Sapper Charge", "Advanced Target Dummy" }, { "Dense Dynamite" })
+    skill = 250
+    check("WARRIOR", "engineer", { "Dense Dynamite" }, {})
+    env.GetProfessionInfo = function(i) if i == 7 then return "Mining", 1, 300, 300, 0, 0, 186 end end
+    check("WARRIOR", "engineer", {}, { "Goblin Sapper Charge" })
+    env.GetProfessions = function() error("gone") end
+    check("WARRIOR", "engineer", { "Goblin Sapper Charge" }, {})
+    env.GetProfessions = function() return nil, 7 end
+    sim.units.player.level = 20
+    check("WARRIOR", "extra", {}, { "Juju Power", "Lung Juice Cocktail" })
+    sim.units.player.level = 60
+    t.eq(P.DefaultAmount(12451) .. " " .. P.DefaultAmount(21151), "2 5", "amounts to start with")
+    local shownKinds = {}
+    for _, kind in ipairs(P.KINDS) do shownKinds[kind] = true end
+    for kind in pairs(NS.Consumables) do t.ok(shownKinds[kind], "the page has a group for " .. kind) end
+    for _, kind in ipairs(P.KINDS) do t.ok(rawget(NS.L, "PREP_KIND_" .. kind), "with a name: " .. kind) end
     -- the end-of-beta event's items aren't in the live game (user, 2026-12-31)
     for kind, list in pairs(NS.Consumables) do
         for _, x in ipairs(list) do t.ok(not x[3]:find(" of Endless ", 1, true), kind .. ": " .. x[3]) end
