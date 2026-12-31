@@ -15,10 +15,13 @@ local BAG_LAST, READ_BAG_LAST = 4, 5        -- gear goes into bags 0-4; bag 5 (r
 local BANK_FIRST, BANK_LAST = 6, 14         -- Enum.BagIndex.CharacterBankTab_1..9; 0 slots while the bank is closed
 local TICK, MOVE_WAIT, WEAR_WAIT, SETTLE = 0.15, 3, 4, 0.4
 local MAX_TRIES, MAX_MOVES, TRACE_MAX = 2, 80, 80
+local SHARED_NAMES = 3                      -- pieces that stay with you: named up to here, then only counted
 local BANKER = { [8] = true, [67] = true }  -- Enum.PlayerInteractionType Banker, CharacterBanker [docs]
 
 NS.DefaultCharConfig.gear.bankTrace = {}    -- what the last visit read and moved (from SavedVariables after a /reload)
--- gear.defaultSet = set name offered first when you store what you're wearing; gear.sets[name].inBank = kept in the bank
+-- gear.defaultSet = set name offered first when you store what you're wearing; gear.sets[name].inBank = kept in the bank;
+-- gear.sets[name].ignored = a temporary or special set (user 2026-12-31): not listed, not offered, its pieces don't stay
+-- behind for it. A set is one of these at most.
 
 Bank.open = false
 Bank.job = nil
@@ -46,34 +49,37 @@ local function Changed() NS:Fire("GEAR_BANK_CHANGED") end
 -- Settings per set
 ---------------------------------------------------------------------------------------------------------------
 
-function Bank:IsKept(key)
+local function Flag(key, name)
     local c = NS.char.gear.sets[key]
-    return type(c) == "table" and c.inBank == true
+    return type(c) == "table" and c[name] == true
 end
 
-function Bank:SetKept(key, on)
-    Gear.Config(key).inBank = on and true or nil
-    if on and NS.char.gear.defaultSet == key then NS.char.gear.defaultSet = nil end
-    Bank.ask = nil
-    Changed()
-end
+function Bank:IsKept(key) return Flag(key, "inBank") end
+function Bank:IsIgnored(key) return Flag(key, "ignored") end
 
--- The set to change into by default; never one that is kept in the bank.
+-- The set to change into by default; never one that is kept in the bank or ignored.
 function Bank:DefaultSet()
     local key = NS.char.gear.defaultSet
-    return key and not self:IsKept(key) and key or nil
+    return key and not self:IsKept(key) and not self:IsIgnored(key) and key or nil
 end
 
-function Bank:SetDefault(key, on)
-    if on then
+-- role = "bank", "default", "ignored" or nil: turning one on turns the others off.
+local function SetRole(key, role)
+    local c = Gear.Config(key)
+    c.inBank = role == "bank" or nil
+    c.ignored = role == "ignored" or nil
+    if role == "default" then
         NS.char.gear.defaultSet = key
-        Gear.Config(key).inBank = nil
     elseif NS.char.gear.defaultSet == key then
         NS.char.gear.defaultSet = nil
     end
     Bank.ask = nil
     Changed()
 end
+
+function Bank:SetKept(key, on) SetRole(key, on and "bank" or nil) end
+function Bank:SetDefault(key, on) SetRole(key, on and "default" or nil) end
+function Bank:SetIgnored(key, on) SetRole(key, on and "ignored" or nil) end
 
 ---------------------------------------------------------------------------------------------------------------
 -- Where every piece of every set is
@@ -156,12 +162,12 @@ local function Pieces(set, index)
     return pieces
 end
 
--- Every saved set with its pieces sorted by place. store / worn leave out the pieces that stay with you (shared).
+-- Every saved set (but the ignored ones) with its pieces sorted by place. store / worn leave out the pieces that stay with you (shared).
 -- { key, name, icon, id, kept, equipped, pieces, places = { [place] = true }, bank, store, worn, shared, missing }
 function Bank:Read()
     local index, list, byKey, needed = ReadItems(), {}, {}, {}
     for _, set in ipairs(Gear.Sets()) do
-        if not set.current then
+        if not set.current and not self:IsIgnored(set.key) then
             local s = { key = set.key, name = set.name, icon = set.icon, id = set.id, equipped = set.worn,
                         kept = self:IsKept(set.key), pieces = Pieces(set, index), places = {},
                         bank = {}, store = {}, worn = {}, shared = {}, missing = {} }
@@ -311,7 +317,11 @@ local function Finish(job, byKey)
         end
         for _, p in ipairs(s.missing) do lost[#lost + 1] = p end
         if #s.worn > 0 then Add("BANK_DONE_STILL_WORN", Bank.PieceNames(s.worn)) end
-        if #s.shared > 0 then Add("BANK_DONE_SHARED", Bank.PieceNames(s.shared)) end
+        if #s.shared > SHARED_NAMES then
+            Add("BANK_DONE_SHARED_N", #s.shared)
+        elseif #s.shared > 0 then
+            Add("BANK_DONE_SHARED", Bank.PieceNames(s.shared))
+        end
     end
     if #stuck > 0 then Add("BANK_DONE_STUCK", Bank.PieceNames(stuck)) end
     if #lost > 0 then Add("BANK_DONE_MISSING", Bank.PieceNames(lost)) end

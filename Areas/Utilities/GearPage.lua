@@ -376,6 +376,11 @@ NS:AddPage("utilities", {
             page:refresh()
         end)
         page.default:SetPoint("TOPLEFT", -2, y - 8 * SLOT_STEP - 28)
+        page.ignore = Kit.Checkbox(parent, L["OPT_SET_IGNORE"], L["OPT_SET_IGNORE_DESC"], function(on)
+            NS.GearBank:SetIgnored(page.set.key, on)
+            page:refresh()
+        end)
+        page.ignore:SetPoint("TOPLEFT", -2, y - 8 * SLOT_STEP - 52)
 
         -- Set card: selector + purpose
         local set = Kit.Card(parent, L["CARD_GEAR_SET"])
@@ -537,6 +542,8 @@ NS:AddPage("utilities", {
         for key, b in pairs(page.purpose) do b:SetSelected(c.purpose == key) end
         page.keep:SetShown(not set.current)
         page.default:SetShown(not set.current)
+        page.ignore:SetShown(not set.current)
+        page.ignore:SetChecked(NS.GearBank:IsIgnored(set.key))
         page.keep:SetChecked(NS.GearBank:IsKept(set.key))
         page.default:SetChecked(NS.GearBank:DefaultSet() == set.key)
         page.school:SetShown(c.purpose == "resistance")

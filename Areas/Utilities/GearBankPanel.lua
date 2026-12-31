@@ -9,6 +9,8 @@ local Panel = NS:RegisterModule("GearBankPanel", "utilities")
 NS.DefaultCharConfig.gear.bankFolded = false
 
 local WIDTH, HEADER_H, PAD = 360, 30, 10
+local ASK_W = WIDTH - 2 * PAD - 16                      -- inside the question box: the set list and the buttons under it
+local BTN_GAP, BTN_REST, BTN_CANCEL = 6, 114, 76        -- "Change and store" takes what's left, so both edges line up
 local DOCK_X = 44           -- the bank's page tabs hang off its right edge [in-game, Courier]
 local GAP = 8
 local frame, rows = nil, {}
@@ -138,9 +140,9 @@ end
 local function BuildAsk()
     local ask = CreateFrame("Frame", nil, frame)
     Kit.Fill(ask, C.noticeBg)
-    ask.text = Kit.Paragraph(ask, "", WIDTH - 2 * PAD - 16, 12)
+    ask.text = Kit.Paragraph(ask, "", ASK_W, 12)
     ask.text:SetPoint("TOPLEFT", 8, -8)
-    ask.drop = Kit.Dropdown(ask, WIDTH - 2 * PAD - 16, function()
+    ask.drop = Kit.Dropdown(ask, ASK_W, function()
         local options = {}
         for _, s in ipairs(Bank:WearChoices()) do
             options[#options + 1] = { key = s.key, label = ChoiceLabel(s, Bank.ask), icon = s.icon }
@@ -150,10 +152,10 @@ local function BuildAsk()
         if Bank.ask then Bank.ask.choice = key end
         Panel:Refresh()
     end)
-    ask.warn = Kit.Paragraph(ask, "", WIDTH - 2 * PAD - 16, 11, C.warn)
-    ask.change = Kit.Button(ask, L["BANK_BTN_CHANGE"], 122, function() Bank:Answer("change") end)
-    ask.rest = Kit.Button(ask, L["BANK_BTN_REST"], 112, function() Bank:Answer("rest") end)
-    ask.cancel = Kit.Button(ask, L["BTN_CANCEL"], 70, function() Bank:Answer("cancel") end)
+    ask.warn = Kit.Paragraph(ask, "", ASK_W, 11, C.warn)
+    ask.change = Kit.Button(ask, L["BANK_BTN_CHANGE"], ASK_W - BTN_REST - BTN_CANCEL - 2 * BTN_GAP, function() Bank:Answer("change") end)
+    ask.rest = Kit.Button(ask, L["BANK_BTN_REST"], BTN_REST, function() Bank:Answer("rest") end)
+    ask.cancel = Kit.Button(ask, L["BTN_CANCEL"], BTN_CANCEL, function() Bank:Answer("cancel") end)
     Kit.Tooltip(ask.change, L["BANK_BTN_CHANGE"], L["BANK_BTN_CHANGE_DESC"])
     Kit.Tooltip(ask.rest, L["BANK_BTN_REST"], L["BANK_BTN_REST_DESC"])
     frame.ask = ask
@@ -181,8 +183,8 @@ local function FillAsk()
     end
     ask.change:SetPoint("TOPLEFT", 8, y)
     ask.change:SetActive(choice ~= nil)
-    ask.rest:SetPoint("LEFT", ask.change, "RIGHT", 6, 0)
-    ask.cancel:SetPoint("LEFT", ask.rest, "RIGHT", 6, 0)
+    ask.rest:SetPoint("LEFT", ask.change, "RIGHT", BTN_GAP, 0)
+    ask.cancel:SetPoint("LEFT", ask.rest, "RIGHT", BTN_GAP, 0)
     y = y - 24 - 8
     ask:SetHeight(-y)
     return -y
@@ -220,7 +222,7 @@ local function Create()
         Panel:Refresh()
     end)
     frame.close:SetHeight(18)
-    frame.close:SetPoint("RIGHT", -6, 0)
+    frame.close:SetPoint("RIGHT", -PAD, 0)          -- in line with the rows' buttons
     frame.status = Kit.Paragraph(frame, "", WIDTH - 2 * PAD, 11, C.text)
     BuildAsk()
     frame:Hide()

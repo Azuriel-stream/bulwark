@@ -268,6 +268,7 @@ these values, so the pages keep the last ones).
 - **Gear sets in the bank:** on the Gear page, tick "Keep this set in the bank" for a set you rarely need (fire resistance, for example).
   At the bank a panel takes it out, stores it, or swaps it with another one. Pieces your other sets use stay with you, and missing
   pieces are named. If you're wearing the set you store, Bulwark offers to change you into another one, your default set first.
+  Tick "Ignore this set" for temporary sets the panel should leave alone.
 - **Enchant list:** the enchants you ticked and the mats they still need, have/need counted over bags and bank.
   An enchant drops off once it's on the item. For a quest reward such as an arcanum, the list shows what the quest
   takes instead. Things nobody can sell are marked "can't be bought" (hover for where to get them) and never go to

@@ -211,5 +211,44 @@ return function(sim, t)
     t.ok(not Bank:IsKept("Fire") and Bank:DefaultSet() == "Fire", "default set and kept in the bank exclude each other")
     page.keep:Click()
     t.ok(Bank:IsKept("Fire") and Bank:DefaultSet() == nil, "the other way round too")
+
+    ---------------------------------------------------------------- Ignore this set
+    page.ignore:Click()
+    t.ok(Bank:IsIgnored("Fire") and not Bank:IsKept("Fire") and not page.keep:GetChecked(), "ignored: no longer kept in the bank")
+    t.ok(not row("Fire"), "and gone from the panel")
+    page.keep:Click()
+    t.ok(Bank:IsKept("Fire") and not Bank:IsIgnored("Fire") and not page.ignore:GetChecked(), "kept again: not ignored")
+    -- Wearing Fire, whose boots a special set uses as well: they stay for it, until it's ignored
+    for s = 1, 8 do m.bags[0][s] = nil end
+    for s = 1, 12 do m.bags[6][s] = nil end
+    for slot in pairs(m.worn) do m.worn[slot] = nil end
+    m.sets[1].slots = { [1] = f[1], [8] = f[8] }
+    m.Set(4, "Special", { [8] = f[8] })
+    m.Wear(f[1], 1); m.Put(f[8], 0)
+    local function offered() for _, s in ipairs(Bank:WearChoices()) do if s.key == "Special" then return true end end return false end
+    Bank:Store("Fire")
+    t.ok(offered(), "a normal set is offered")
+    t.eq(#state("Fire").shared, 1, "and its boots stay")
+    Bank:SetIgnored("Special", true)
+    t.eq(#state("Fire").shared, 0, "ignored: nothing stays behind for it")
+    Bank:Store("Fire")
+    t.ok(Bank.ask and not offered(), "ignored: not offered")
+    Bank:Answer("cancel")
+    Bank:SetDefault("Special", true)
+    t.ok(not Bank:IsIgnored("Special"), "making it the default stops ignoring it")
+
+    ---------------------------------------------------------------- many shared pieces: a count, not a list of names
+    m.sets[1].slots, m.sets[4].slots = { [1] = f[1] }, {}
+    for slot = 5, 8 do
+        local x = m.Item(500 + slot, "Shared " .. slot)
+        m.Put(x, 0)
+        m.sets[1].slots[slot], m.sets[4].slots[slot] = x, x
+    end
+    Bank:Store("Fire"); Bank:Answer("rest"); run()
+    t.ok(Bank.result:find("4 pieces stay with you", 1, true) and not Bank.result:find("Shared 5", 1, true), "result: " .. Bank.result)
+
+    ---------------------------------------------------------------- [in-game] the question's buttons ended short of the list above
+    local ask = frame.ask
+    t.eq(ask.change:GetWidth() + ask.rest:GetWidth() + ask.cancel:GetWidth() + 12, ask.drop:GetWidth(), "buttons as wide as the list")
     m.Close()
 end
