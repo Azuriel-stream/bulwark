@@ -160,9 +160,12 @@ local function OfferTooltip(o)
     GameTooltip:AddLine(L[row.any and "PREP_ANY_TIP" or "PREP_SET_TIP"], nil, nil, nil, true)
 end
 
-local function AddOptions()
+-- text = what's typed in the list's search field: then one flat list, with what usually isn't offered at the end.
+local function AddOptions(text)
     local plan, options = Prepare:Plan(), {}
     if not plan then return options end
+    text = strtrim(text or ""):lower()
+    local found, others = {}, {}
     local function Group(kind, entries)
         if #entries == 0 then return end
         options[#options + 1] = { header = true, key = "h:" .. kind, label = Prepare.KindName("PREP_KIND_", kind), folded = not open[kind],
@@ -171,7 +174,7 @@ local function AddOptions()
     end
     local function Offer(entries, row, label, icon)
         local key = Prepare.RowKey(row)
-        if not Prepare:Has(plan, key) then
+        if not Prepare:Has(plan, key) and (text == "" or label:lower():find(text, 1, true)) then
             entries[#entries + 1] = { key = key, label = label, icon = icon, row = row, tip = OfferTooltip }
         end
     end
@@ -179,19 +182,29 @@ local function AddOptions()
     for _, s in ipairs(Gear.Sets()) do
         if not s.current and not Bank:IsIgnored(s.key) then Offer(sets, { set = s.key }, s.name, s.icon) end
     end
-    Group("set", sets)
+    if text == "" then Group("set", sets) else found = sets end
     for _, kind in ipairs(Prepare.KINDS) do
-        local entries = {}
+        local entries = text == "" and {} or found
         if kind == "food" or kind == "weapon" then
             Offer(entries, { any = kind, n = Prepare.DefaultAny(kind) }, Prepare.KindName("PREP_ANY_", kind))
         end
-        for _, x in ipairs(Prepare.Offer(kind)) do
-            local ok, icon = pcall(C_Item.GetItemIconByID, x.item)
-            Offer(entries, { item = x.item, n = Prepare.DefaultAmount(x.item) }, x.name, ok and icon or nil)
+        local function Items(into, list)
+            for _, x in ipairs(list) do
+                local ok, icon = pcall(C_Item.GetItemIconByID, x.item)
+                Offer(into, { item = x.item, n = Prepare.DefaultAmount(x.item) }, x.name, ok and icon or nil)
+            end
         end
-        Group(kind, entries)
+        local good, rest = Prepare.Offer(kind, plan)
+        Items(entries, good)
+        if text == "" then Group(kind, entries) else Items(others, rest) end
     end
-    return options
+    if text == "" then return options end
+    if #others > 0 then
+        found[#found + 1] = { header = true, label = L["PREP_SEARCH_OTHERS"] }
+        for _, o in ipairs(others) do found[#found + 1] = o end
+    end
+    if #found == 0 then found[1] = { header = true, label = L["PREP_SEARCH_NONE"] } end
+    return found
 end
 
 -- An item on the cursor goes onto the list. true = there was one.
@@ -241,7 +254,7 @@ NS:AddPage("utilities", {
         page.reset:SetPoint("RIGHT", page.edit, "LEFT", -6, 0)
         Kit.Tooltip(page.reset, L["PREP_BTN_RESET"], L["PREP_BTN_RESET_DESC"])
         page.add = Kit.AttachList(Kit.Button(parent, L["PREP_BTN_ADD"], 90), AddOptions, function() end,
-            function(_, o) Prepare:Add(Prepare:Plan(), o.row) end, 260)
+            function(_, o) Prepare:Add(Prepare:Plan(), o.row) end, 260, nil, L["PREP_SEARCH"])
         page.add:SetPoint("RIGHT", page.reset, "LEFT", -6, 0)
         Kit.Tooltip(page.add, L["PREP_BTN_ADD"], L["PREP_BTN_ADD_DESC"])
         local openList = page.add:GetScript("OnClick")

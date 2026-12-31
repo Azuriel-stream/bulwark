@@ -43,10 +43,11 @@ return function(sim, t)
     t.ok(keys("hyjal"):find("item:13454x3", 1, true) and keys("hyjal"):find("any:weaponx1", 1, true), "paladin: spell power, one oil")
     NS.playerClass = before
     ---------------------------------------------------------------- what suits the class
+    local offerPlace = "dungeons"
     local function offers(class, kind)
         NS.playerClass = class
         local out = {}
-        for _, x in ipairs(P.Offer(kind)) do out[#out + 1] = x.name end
+        for _, x in ipairs((P.Offer(kind, offerPlace))) do out[#out + 1] = x.name end
         NS.playerClass = before
         return "|" .. table.concat(out, "|") .. "|"
     end
@@ -61,18 +62,65 @@ return function(sim, t)
         check(class, "potion", { "Mighty Rage Potion", "Major Healing Potion", "Free Action Potion" }, { "Major Mana Potion", "Major Spellblasting Potion" })
         check(class, "elixir", { "Elixir of the Mongoose", "Elixir of Cunning" }, { "Greater Arcane Elixir", "Elixir of the Owl", "Greater Mageblood Elixir" })
     end
-    check("PALADIN", "weapon", { "Brilliant Wizard Oil", "Frost Oil" }, { "Dense Sharpening Stone" })
-    check("PALADIN", "elixir", { "Greater Arcane Elixir", "Elixir of Holy Power", "Elixir of the Mongoose" }, { "Elixir of Shadow Power", "Elixir of Greater Intellect" })
+    check("PALADIN", "weapon", { "Brilliant Wizard Oil", "Brilliant Mana Oil", "Frost Oil" }, { "Dense Sharpening Stone" })
+    check("PALADIN", "elixir", { "Greater Arcane Elixir", "Elixir of Holy Power", "Elixir of the Mongoose", "Greater Mageblood Elixir" }, { "Elixir of Shadow Power", "Elixir of Greater Intellect" })
     check("PALADIN", "potion", { "Major Mana Potion" }, { "Mighty Rage Potion" })
     check("PALADIN", "food", { "Baked Salmon", "Savory Turtle Stew" }, { "Wicked Smoothie" })
     check("WARRIOR", "food", { "Savory Turtle Stew" }, { "Baked Salmon", "Sweetpaw Jam" })
     check("WARRIOR", "other", { "Scroll of Protection IV", "Heavy Runecloth Bandage" }, { "Scroll of Intellect IV", "Scroll of Imbue Flame" })
-    check("MAGE", "other", { "Scroll of Imbue Flame", "Scroll of Spirit IV" }, {})
-    check("PRIEST", "weapon", { "Wizard Oil", "Dense Sharpening Stone" }, {})
+    check("MAGE", "other", { "Scroll of Imbue Greater Flame", "Scroll of Spirit IV" }, {})
+    check("PRIEST", "weapon", { "Brilliant Wizard Oil", "Dense Sharpening Stone" }, {})
     check("PRIEST", "potion", { "Major Mana Potion" }, { "Mighty Rage Potion" })
+    -- outgrown: something you can use does the same job clearly better
+    check("WARRIOR", "other", { "Heavy Runecloth Bandage", "Scroll of Agility IV" }, { "Linen Bandage", "Runecloth Bandage", "Scroll of Agility III" })
+    check("WARRIOR", "potion", { "Major Healing Potion", "Major Discolored Healing Potion", "Greater Stoneshield Potion", "Free Action Potion", "Swiftness Potion" },
+        { "Healing Potion", "Superior Healing Potion", "Lesser Stoneshield Potion", "Rage Potion", "Fire Protection Potion", "Jungle Remedy", "Volatile Rum" })
+    check("WARRIOR", "elixir", { "Elixir of Greater Agility", "Elixir of Greater Fortitude", "Elixir of Greater Defense",     -- as good or cheaper
+        "Elixir of Endless Opportunity" },                                 -- old, but more crit than Mongoose
+        { "Elixir of Agility", "Elixir of Defense", "Elixir of Minor Force", "Elixir of Endless Experience", "Elixir of Endless Growth" })
+    check("WARRIOR", "weapon", { "Dense Weightstone", "Elemental Sharpening Stone" }, { "Solid Sharpening Stone", "Rough Weightstone" })
+    check("WARRIOR", "food", { "Smoked Desert Dumplings", "Steaming Stag Steak" }, { "Spider Sausage", "Roasted Boar Meat" })
+    sim.units.player.level = 12
+    check("WARRIOR", "potion", { "Healing Potion", "Discolored Healing Potion" }, { "Greater Healing Potion", "Minor Healing Potion" })
+    check("WARRIOR", "elixir", { "Elixir of Endless Experience" }, { "Elixir of the Mongoose" })
+    check("WARRIOR", "food", { "Goretusk Liver Pie" }, {})
+    sim.units.player.level = 60
+    -- the weapons you have: worn, or in a gear set
+    local sword, mace = 90001, 90002
+    sim.itemInfo[sword] = { classID = 2, subClassID = 7, equipLoc = "INVTYPE_WEAPON" }
+    sim.itemInfo[mace] = { classID = 2, subClassID = 4, equipLoc = "INVTYPE_WEAPON" }
+    local worn, wornID, setIDs = nil, env.GetInventoryItemID, env.C_EquipmentSet.GetItemIDs
+    env.GetInventoryItemID = function(u, slot) if slot == 16 then return worn end return wornID(u, slot) end
+    worn = sword
+    check("WARRIOR", "weapon", { "Dense Sharpening Stone", "Elemental Sharpening Stone" }, { "Dense Weightstone" })
+    worn = mace
+    check("WARRIOR", "weapon", { "Dense Weightstone", "Elemental Sharpening Stone" }, { "Dense Sharpening Stone" })
+    env.C_EquipmentSet.GetItemIDs = function(id) local ids = setIDs(id) or {}; ids[16] = sword; return ids end
+    check("WARRIOR", "weapon", { "Dense Weightstone", "Dense Sharpening Stone" }, {})
+    env.C_EquipmentSet.GetItemIDs = setIDs
+    local function counts(kind, id, name)
+        local slot = m.bags[0][1]
+        m.bags[0][1] = m.Stack(id, name, 5)
+        local have
+        for _, st in ipairs(P:Status("dungeons")) do if st.key == "any:" .. kind then have = st.have end end
+        m.bags[0][1] = slot
+        return have
+    end
+    t.eq(counts("weapon", 12404, "Dense Sharpening Stone"), 0, "any stone: not one for another weapon")
+    t.eq(counts("weapon", 12643, "Dense Weightstone"), 5, "any stone: the right one")
+    env.GetInventoryItemID = wornID
+    t.eq(counts("food", 17222, "Spider Sausage"), 5, "any food: last tier's still counts")
+    t.eq(counts("food", 2681, "Roasted Boar Meat"), 0, "any food: beginner's food doesn't")
+    -- one school of damage in the raid
+    offerPlace = "onyxia"
+    check("WARRIOR", "potion", { "Greater Fire Protection Potion", "Magic Resistance Potion" }, { "Greater Frost Protection Potion", "Potion of Beast Slaying" })
+    offerPlace = "hyjal"
+    check("WARRIOR", "potion", { "Greater Fire Protection Potion", "Greater Frost Protection Potion", "Potion of Beast Slaying" }, {})
+    offerPlace = "dungeons"
     NS.playerClass = "DRUID"
     t.ok(keys("dungeons"):find("any:weaponx2", 1, true) and keys("hyjal"):find("item:13452x3", 1, true), "druid: its own suggestion")
     NS.playerClass = before
+    t.ok(not P.Suits(250337) and P.Suits(13452), "crit next to Intellect is no reason, Mongoose is fine")
     t.ok(P.Suits(15138), "an item Bulwark doesn't know: fine")
     -- "any" counts only what suits the class: Baked Salmon is spell power food
     local function anyFood()
@@ -301,6 +349,56 @@ return function(sim, t)
     t.ok(not env.GameTooltip:IsShown(), "gone with the list")
     page.add:Click()
     env.GameTooltip.SetItemByID = setItem
+    -- search: one flat list, what usually isn't offered at the end
+    local function labels()
+        local out = {}
+        for _, r in ipairs(list.rows) do if r:IsShown() then out[#out + 1] = r.option.label end end
+        return table.concat(out, "|")
+    end
+    local function type(text)               -- the client fires OnTextChanged on every change, the simulator doesn't
+        list.search:SetText(text)
+        list.search:GetScript("OnTextChanged")(list.search, true)
+    end
+    t.ok(list.search:IsShown(), "a search field")
+    type("  STONE ")
+    t.ok(labels():find("^Any weapon stone|.*Dense Sharpening Stone.*|Weaker, or not meant for you|.*Solid Sharpening Stone"), "found: " .. labels())
+    type("linen")
+    t.eq(labels(), "Weaker, or not meant for you|Heavy Linen Bandage|Linen Bandage", "still there when you look for it")
+    type("(")
+    t.eq(labels(), "Nothing found", "no hit, and no pattern")
+    type("imbue")
+    t.eq(labels(), "Nothing found", "never what your class can't use")
+    type("")
+    t.ok(labels():find("Elixirs", 1, true), "emptied: the headings again")
+    -- scroll bar: drag the thumb, click beside it
+    for _, r in ipairs(list.rows) do if r:IsShown() and r.option.label == "Elixirs" then r:Click() break end end
+    t.ok(list.track:IsShown() and list.scroll.rows > 0, "longer than the window")
+    local down, top = true, 1000
+    list.track.GetTop = function() return top end
+    env.IsMouseButtonDown = function() return down end
+    local scale = list.track:GetEffectiveScale()
+    local function cursor(y) sim.cursor = { 0, (top - y) * scale } end
+    local function act(name, ...) local f = list.track:GetScript(name); if f then f(list.track, ...) end end
+    cursor(3); act("OnMouseDown", "LeftButton")
+    t.eq(list.offset, 0, "grabbing the thumb doesn't move it")
+    cursor(3 + list.scroll.room / 2); act("OnUpdate", 0.01)
+    t.ok(math.abs(list.offset - list.scroll.rows / 2) <= 1, "half way: " .. list.offset)
+    cursor(5000); act("OnUpdate", 0.01)
+    t.eq(list.offset, list.scroll.rows, "the end, no further")
+    act("OnMouseUp", "LeftButton"); cursor(0); act("OnUpdate", 0.01)
+    t.eq(list.offset, list.scroll.rows, "let go")
+    cursor(1); act("OnMouseDown", "LeftButton")
+    t.eq(list.offset, 0, "a click beside the thumb jumps there")
+    down = false; cursor(5000); act("OnUpdate", 0.01)
+    t.ok(list.offset == 0 and not list.track:GetScript("OnUpdate"), "released outside the bar: over too")
+    for _, r in ipairs(list.rows) do if r:IsShown() and r.option.label == "Elixirs" then r:Click() break end end
+    type("iron")
+    NS.Kit.CloseList()
+    t.eq(list.search:GetText(), "", "closed: the search is gone")
+    page.place:Click()
+    t.ok(not list.search:IsShown() and labels():find("Hyjal Summit", 1, true), "other lists have none: " .. labels())
+    NS.Kit.CloseList()
+    page.add:Click()
     local picked = list.rows[2].option.key
     list.rows[2]:Click()
     t.ok(P:Has("hyjal", picked), "picked: " .. picked)

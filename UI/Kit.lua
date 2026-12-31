@@ -303,6 +303,7 @@ end
 ---------------------------------------------------------------------------------------------------------------
 
 local LIST_ROW_H, LIST_MAX_ROWS = 20, 14
+local LIST_BAR_W, LIST_SEARCH_H = 14, 30
 local list, catcher
 
 -- Small chevron from two rotated lines (our own art): down, or right after SetFolded(true).
@@ -355,8 +356,6 @@ end
 local function ListRow(i)
     local r = CreateFrame("Button", nil, list)
     r:SetHeight(LIST_ROW_H)
-    r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * LIST_ROW_H)
-    r:SetPoint("RIGHT", list, "RIGHT", -10, 0)
     r.hi = Kit.Fill(r, C.tabActive, "HIGHLIGHT")
     -- Folding heading: a band with a gold hairline under it and a chevron
     r.band = Kit.Fill(r, C.button)
@@ -401,12 +400,18 @@ end
 local function DrawList()
     local options, w = Unfolded(list.options), list.width
     local visible = math.min(#options, LIST_MAX_ROWS)
+    local top = list.getFound and LIST_SEARCH_H or 0
+    list.folds = false
+    for _, o in ipairs(options) do if o.onFold then list.folds = true end end
     list.offset = math.max(0, math.min(list.offset, #options - visible))
     for i = 1, LIST_MAX_ROWS do
         local r = list.rows[i] or ListRow(i)
         list.rows[i] = r
         local o = options[list.offset + i]
         r.option = o
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 4, -4 - top - (i - 1) * LIST_ROW_H)
+        r:SetPoint("RIGHT", list, "RIGHT", -LIST_BAR_W, 0)
         r:SetShown(i <= visible and o ~= nil)
         if o then
             r:SetEnabled(not o.header or o.onFold ~= nil)
@@ -422,7 +427,7 @@ local function DrawList()
             end
             r.text:ClearAllPoints()
             -- In a list that folds, the entries line up with the headings' text
-            r.text:SetPoint("LEFT", list.folds and 24 or o.header and 6 or (o.icon and 30 or 10), 0)
+            r.text:SetPoint("LEFT", o.icon and 30 or list.folds and 24 or o.header and 6 or 10, 0)
             r.text:SetPoint("RIGHT", -4, 0)
             r.text:SetText(o.label)
             local selected = not o.header and o.key == list.current
@@ -433,13 +438,50 @@ local function DrawList()
     -- Scroll thumb when the list is longer than the window
     local scrolling = #options > visible
     list.track:SetShown(scrolling)
+    list.track:SetPoint("TOPRIGHT", -2, -4 - top)
+    list.scroll = scrolling and { rows = #options - visible } or nil
     if scrolling then
         local trackH = visible * LIST_ROW_H
         local thumbH = math.max(12, trackH * visible / #options)
+        list.scroll.room, list.scroll.thumbH = trackH - thumbH, thumbH
+        list.scroll.at = list.scroll.room * list.offset / list.scroll.rows
         list.thumb:SetHeight(thumbH)
-        list.thumb:SetPoint("TOP", list.track, "TOP", 0, -(trackH - thumbH) * list.offset / (#options - visible))
+        list.thumb:SetPoint("TOP", list.track, "TOP", 0, -list.scroll.at)
     end
-    list:SetSize(w, visible * LIST_ROW_H + 8)
+    list:SetSize(w, visible * LIST_ROW_H + 8 + top)
+end
+
+-- Scroll bar: drag the thumb, or click beside it to jump there (user, 2026-12-31: it used to be a picture only).
+local function CursorOnTrack()
+    local _, y = GetCursorPosition()
+    return list.track:GetTop() - y / list.track:GetEffectiveScale()
+end
+
+local function StopDrag()
+    list.grab = nil
+    list.track:SetScript("OnUpdate", nil)
+    list.thumb:SetColorTexture(unpack(C.goldDim))
+end
+
+local function Drag()
+    local s = list.scroll
+    if not s or not list.grab or not IsMouseButtonDown("LeftButton") then StopDrag() return end
+    local offset = math.floor((CursorOnTrack() - list.grab) / s.room * s.rows + 0.5)
+    offset = math.max(0, math.min(s.rows, offset))
+    if offset ~= list.offset then
+        list.offset = offset
+        DrawList()
+    end
+end
+
+local function StartDrag(_, button)
+    local s = list.scroll
+    if button ~= "LeftButton" or not s then return end
+    local on = CursorOnTrack() - s.at
+    list.grab = on >= 0 and on <= s.thumbH and on or s.thumbH / 2       -- beside the thumb: its middle jumps there
+    list.thumb:SetColorTexture(unpack(C.gold))
+    list.track:SetScript("OnUpdate", Drag)
+    Drag()
 end
 
 local function BuildList()
@@ -459,13 +501,28 @@ local function BuildList()
     Kit.Fill(list, C.panel)
     Kit.Border(list, C.goldDim)
     list.track = CreateFrame("Frame", nil, list)
-    list.track:SetPoint("TOPRIGHT", -3, -4)
-    list.track:SetPoint("BOTTOMRIGHT", -3, 4)
-    list.track:SetWidth(3)
-    Kit.Fill(list.track, C.line)
+    list.track:SetPoint("TOPRIGHT", -2, -4)
+    list.track:SetPoint("BOTTOMRIGHT", -2, 4)
+    list.track:SetWidth(LIST_BAR_W - 4)                 -- wider than it looks, so it's easy to catch
+    list.track:EnableMouse(true)
+    list.track:SetScript("OnMouseDown", StartDrag)
+    list.track:SetScript("OnMouseUp", StopDrag)
+    list.track:SetScript("OnHide", StopDrag)
+    local line = Kit.Fill(list.track, C.line)
+    line:ClearAllPoints()
+    line:SetPoint("TOP")
+    line:SetPoint("BOTTOM")
+    line:SetWidth(3)
     list.thumb = Kit.Fill(list.track, C.goldDim, "ARTWORK")
     list.thumb:ClearAllPoints()
-    list.thumb:SetWidth(3)
+    list.thumb:SetWidth(6)
+    list.search = Kit.SearchBox(list, "", function()
+        if not list:IsShown() or not list.getFound then return end
+        list.options, list.offset = list.getFound(list.search:GetText() or ""), 0
+        DrawList()
+    end)
+    list.search:SetPoint("TOPLEFT", 4, -4)
+    list.search:SetPoint("TOPRIGHT", -4, -4)
     list.rows = {}
     list.Draw = DrawList
     list:SetScript("OnMouseWheel", function(_, delta)
@@ -478,26 +535,32 @@ local function BuildList()
     list:SetScript("OnHide", function()
         catcher:Hide()
         HideTip()
+        list.search:ClearFocus()
+        list.search:SetText("")
     end)
     list:Hide()
 end
 
 -- Open the shared list under owner. current = the key shown as selected; onPick(key, option).
-function Kit.OpenList(owner, options, current, onPick, width)
+-- search = { text = grey text of the search field, get = function(typed) -> options }: a search field on top of the list.
+function Kit.OpenList(owner, options, current, onPick, width, search)
     if not list then BuildList() end
     if list:IsShown() and list.owner == owner then Kit.CloseList() return end
     list.owner, list.options, list.current, list.onPick = owner, options, current, onPick
+    list.getFound = search and search.get or nil
+    list.search:SetShown(search ~= nil)
+    list.search.placeholder:SetText(search and search.text or "")
     list.width = math.max(width or 0, owner:GetWidth() or 160)
     -- Same scale as the window the owner sits in (the list hangs off UIParent so it isn't clipped)
     list:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
     -- Open scrolled to the selected entry (at the top if the list folds)
     list.offset = 0
-    list.folds = false
+    local folds = false
     for i, o in ipairs(options) do
-        if o.onFold then list.folds = true end
+        if o.onFold then folds = true end
         if o.key == current and not o.header then list.offset = i - math.floor(LIST_MAX_ROWS / 2) end
     end
-    if list.folds then list.offset = 0 end
+    if folds then list.offset = 0 end
     DrawList()
     list:ClearAllPoints()
     list:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
@@ -518,8 +581,9 @@ NS:On("WINDOW_CHANGED", function() Kit.CloseList() end)
 
 -- Turn a Kit.Button into a list opener: left-click opens the list (getOptions() -> options, getCurrent() -> key,
 -- onPick(key, option)); right-click calls onRightClick if given (e.g. "clear"). The button keeps its own label
--- (set it with SetLabel), centered, with a chevron on the right.
-function Kit.AttachList(b, getOptions, getCurrent, onPick, listWidth, onRightClick)
+-- (set it with SetLabel), centered, with a chevron on the right. searchText = the list gets a search field with this grey
+-- text, and getOptions(typed) is asked again with every change.
+function Kit.AttachList(b, getOptions, getCurrent, onPick, listWidth, onRightClick, searchText)
     b.label:ClearAllPoints()
     b.label:SetPoint("LEFT", 6, 0)
     b.label:SetPoint("RIGHT", -18, 0)
@@ -539,7 +603,7 @@ function Kit.AttachList(b, getOptions, getCurrent, onPick, listWidth, onRightCli
         Kit.OpenList(self, getOptions(), getCurrent(), function(key, o)
             if onPick then onPick(key, o) end
             if self.Refresh then self:Refresh() end
-        end, listWidth)
+        end, listWidth, searchText and { text = searchText, get = getOptions } or nil)
     end)
     local setActive = b.SetActive
     function b:SetActive(enabled)
