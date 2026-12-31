@@ -28,6 +28,7 @@ Bank.open = false
 Bank.job = nil
 Bank.ask = nil                              -- { store = key, pull = key or nil, choice = key or nil }
 Bank.result = nil                           -- text of the last job
+Bank.wearing = nil                          -- key of the set being equipped: read even when it is ignored
 Bank.hold = nil                             -- true while GearAdvice.lua is updating a set: the buttons wait
 
 local events = CreateFrame("Frame")
@@ -173,7 +174,7 @@ end
 function Bank:Read()
     local index, list, byKey, needed = ReadItems(), {}, {}, {}
     for _, set in ipairs(Gear.Sets()) do
-        if not set.current and not self:IsIgnored(set.key) then
+        if not set.current and (not self:IsIgnored(set.key) or set.key == self.wearing) then
             local s = { key = set.key, name = set.name, icon = set.icon, id = set.id, equipped = set.worn,
                         kept = self:IsKept(set.key), pieces = Pieces(set, index), places = {},
                         bank = {}, store = {}, worn = {}, shared = {}, missing = {} }
@@ -204,7 +205,7 @@ function Bank:Rows()
     if not self.open then return {} end
     local rows, list = {}, self:Read()
     for _, s in ipairs(list) do
-        if #s.bank > 0 or (s.kept and #s.pieces > 0) then
+        if (#s.bank > 0 or (s.kept and #s.pieces > 0)) and not self:IsIgnored(s.key) then
             if #s.bank > 0 then
                 local most = 0
                 for _, other in ipairs(list) do
@@ -359,7 +360,7 @@ end
 local function End(text)
     if ticker then ticker:Cancel() end
     ticker = nil
-    Bank.job = nil
+    Bank.job, Bank.wearing = nil, nil
     Bank.result = text
     Trace("end: %s", text)
     NS:Print("%s", text)
@@ -572,6 +573,44 @@ end
 
 function Bank:TakeOut(key) return Start({ key }) end
 
+-- Equip (Gear page). Bank open: takes the set's pieces out first. Says something only when a piece didn't go on.
+local equipping
+local function CheckEquipped()
+    local e = equipping
+    if not e then return end
+    equipping = nil
+    for _, set in ipairs(Gear.Sets()) do
+        if set.key == e.key and not set.worn then
+            local left, gone = {}, false
+            for slot, item in pairs(Gear.Items(set)) do
+                if item.where ~= "worn" and item.itemID then
+                    left[#left + 1] = { slot = slot, itemID = item.itemID }
+                    gone = gone or item.where == "missing"
+                end
+            end
+            table.sort(left, function(a, b) return a.slot < b.slot end)
+            local text = #left > 0 and string.format(L["EQUIP_NOT_ON"], set.name, Bank.PieceNames(left)) or string.format(L["EQUIP_FAILED"], set.name)
+            if gone and not Bank.open then text = text .. " " .. L["EQUIP_AT_BANK"] end
+            NS:Print("%s", text)
+        end
+    end
+end
+
+function Bank:Equip(set)
+    if self.job or self.hold or set.current then return end
+    if InCombatLockdown() then NS:Print("%s", L["BANK_COMBAT"] .. ".") return end
+    if self.open then
+        self.wearing = set.key
+        local _, byKey = self:Read()
+        if byKey[set.key] and #byKey[set.key].bank > 0 then return Start({ set.key }, nil, set.key) end
+        self.wearing = nil
+    end
+    local mine = { key = set.key }
+    equipping = mine
+    Call(C_EquipmentSet.UseEquipmentSet, set.id)
+    C_Timer.After(WEAR_WAIT, function() if equipping == mine then CheckEquipped() end end)      -- no answer from the game
+end
+
 -- What a plan needs from the bank: set keys, and tasks { key, name, ids, target } (Prepare.lua).
 function Bank:TakePlan(sets, items)
     for _, task in ipairs(items) do task.got = 0 end
@@ -701,6 +740,7 @@ local function OnEvent(_, event, arg1)
     elseif event == "EQUIPMENT_SWAP_FINISHED" then
         local c = Bank.job and Bank.job.changing
         if c then c.finished = GetTime() end
+        if equipping then C_Timer.After(SETTLE, CheckEquipped) end
         Later()
     else
         Later()

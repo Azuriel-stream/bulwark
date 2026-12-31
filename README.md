@@ -270,6 +270,8 @@ these values, so the pages keep the last ones).
   At the bank a panel takes it out, stores it, or swaps it with another one. Pieces your other sets use stay with you, and missing
   pieces are named. If you're wearing the set you store, Bulwark offers to change you into another one, your default set first.
   Tick "Ignore this set" for temporary sets the panel should leave alone.
+- **Equip:** the Gear page puts the shown set on. While your bank is open, pieces in the bank are taken out first; pieces that
+  can't be put on are named in chat.
 - **Better pieces for resistance sets:** give a set the purpose Resistance and its school on the Gear page. When you own a piece
   with more of that resistance than the saved one (or the saved one is gone), Bulwark says so once in chat and lists it on the Gear
   page and beside the bank, with what you gain and lose. **Use it** updates the saved set: the game can only save what you're

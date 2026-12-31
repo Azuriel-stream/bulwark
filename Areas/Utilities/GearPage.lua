@@ -425,6 +425,10 @@ NS:AddPage("utilities", {
             page:refresh()
         end)
         page.school:SetPoint("TOPLEFT", 12, -104)
+        -- Put this set on (user 2026-12-31). Hidden while it's worn: that's when the resistance total uses the space.
+        page.equip = Kit.Button(set, L["BTN_EQUIP"], 84, function() NS.GearBank:Equip(page.set) end)
+        page.equip:SetPoint("TOPRIGHT", -12, -104)          -- ends level with the > button
+        Kit.Tooltip(page.equip, L["BTN_EQUIP"], L["BTN_EQUIP_DESC"])
         page.resist = Kit.Text(set, 12)
         page.resist:SetPoint("LEFT", page.school, "RIGHT", 12, 0)
 
@@ -525,6 +529,7 @@ NS:AddPage("utilities", {
         NS:On("AVOIDANCE_CHANGED", Later)
         NS:On("GEAR_PICKS_CHANGED", Later)
         NS:On("GEAR_ADVICE_CHANGED", Later)
+        NS:On("GEAR_BANK_CHANGED", Later)
     end,
     setModel = function(page)
         page.modelDirty = false
@@ -562,6 +567,8 @@ NS:AddPage("utilities", {
         page.ignore:SetChecked(NS.GearBank:IsIgnored(set.key))
         page.keep:SetChecked(NS.GearBank:IsKept(set.key))
         page.default:SetChecked(NS.GearBank:DefaultSet() == set.key)
+        page.equip:SetShown(not set.current and not set.worn)
+        page.equip:SetActive(not NS.GearBank.job and not NS.GearBank.hold)
         page.school:SetShown(c.purpose == "resistance")
         page.school:SetLabel(string.format(L["GEAR_SCHOOL"], L["SCHOOL_" .. c.school]))
 
