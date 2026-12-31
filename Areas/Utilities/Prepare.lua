@@ -58,18 +58,17 @@ end
 -- entry see everything they can use.
 local function Wants(more)
     local out = {}
-    for w in ("str agi sta stapct armor health hregen life bandage ap dmg slay hit crit expertise haste resist absorb cure xp "
+    for w in ("str agi sta armor health hregen life bandage ap slay hit crit expertise haste resist absorb cure "
         .. more):gmatch("%S+") do out[w] = true end
     return out
 end
 local WANTS = {
     WARRIOR = Wants("rage stone"),
-    PALADIN = Wants("spell holy mana regen regenpct maxmana slayspell proc"),      -- oils instead of stones; Frost / Shadow Oil for threat
+    PALADIN = Wants("spell holy mana regen maxmana slayspell proc"),      -- oils instead of stones; Frost / Shadow Oil for threat
     DRUID = Wants("rage stone"),                                        -- stones count in bear form on Forever
 }
 local CLASS_BIT = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256, DRUID = 1024 }
 local SCHOOL_BIT = { holy = 2, fire = 4, nature = 8, frost = 16, shadow = 32, arcane = 64 }
-local MAX_LEVEL = 60
 
 for _, x in pairs(known) do
     x.use, x.words = {}, 0
@@ -326,7 +325,7 @@ function Prepare.Offer(kind, key)
     for _, x in ipairs(NS.Consumables[kind]) do
         if not x.hide and Usable(known[x[1]], level) then
             local fine = Prepare.Suits(x[1]) and not Outgrown(x, OFFER_SHARE, OFFER_GAP) and FitsWeapon(x, weapons)
-                and FitsPlace(x, place) and not (known[x[1]].use.xp and level >= MAX_LEVEL)
+                and FitsPlace(x, place)
             table.insert(fine and good or rest, { item = x[1], name = x[3] })
         end
     end

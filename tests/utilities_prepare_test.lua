@@ -75,16 +75,19 @@ return function(sim, t)
     check("WARRIOR", "other", { "Heavy Runecloth Bandage", "Scroll of Agility IV" }, { "Linen Bandage", "Runecloth Bandage", "Scroll of Agility III" })
     check("WARRIOR", "potion", { "Major Healing Potion", "Major Discolored Healing Potion", "Greater Stoneshield Potion", "Free Action Potion", "Swiftness Potion" },
         { "Healing Potion", "Superior Healing Potion", "Lesser Stoneshield Potion", "Rage Potion", "Fire Protection Potion", "Jungle Remedy", "Volatile Rum" })
-    check("WARRIOR", "elixir", { "Elixir of Greater Agility", "Elixir of Greater Fortitude", "Elixir of Greater Defense",     -- as good or cheaper
-        "Elixir of Endless Opportunity" },                                 -- old, but more crit than Mongoose
-        { "Elixir of Agility", "Elixir of Defense", "Elixir of Minor Force", "Elixir of Endless Experience", "Elixir of Endless Growth" })
+    check("WARRIOR", "elixir", { "Elixir of Greater Agility", "Elixir of Greater Fortitude", "Elixir of Greater Defense" },   -- as good or cheaper
+        { "Elixir of Agility", "Elixir of Defense", "Elixir of Minor Force" })
     check("WARRIOR", "weapon", { "Dense Weightstone", "Elemental Sharpening Stone" }, { "Solid Sharpening Stone", "Rough Weightstone" })
     check("WARRIOR", "food", { "Smoked Desert Dumplings", "Steaming Stag Steak" }, { "Spider Sausage", "Roasted Boar Meat" })
-    sim.units.player.level = 12
+    sim.units.player.level = 16
     check("WARRIOR", "potion", { "Healing Potion", "Discolored Healing Potion" }, { "Greater Healing Potion", "Minor Healing Potion" })
-    check("WARRIOR", "elixir", { "Elixir of Endless Experience" }, { "Elixir of the Mongoose" })
-    check("WARRIOR", "food", { "Goretusk Liver Pie" }, {})
+    check("WARRIOR", "elixir", { "Elixir of Lesser Defense" }, { "Elixir of the Mongoose" })
+    check("WARRIOR", "food", { "Succulent Pork Ribs" }, { "Goretusk Liver Pie" })
     sim.units.player.level = 60
+    -- the end-of-beta event's items aren't in the live game (user, 2026-12-31)
+    for kind, list in pairs(NS.Consumables) do
+        for _, x in ipairs(list) do t.ok(not x[3]:find(" of Endless ", 1, true), kind .. ": " .. x[3]) end
+    end
     -- the weapons you have: worn, or in a gear set
     local sword, mace = 90001, 90002
     sim.itemInfo[sword] = { classID = 2, subClassID = 7, equipLoc = "INVTYPE_WEAPON" }
