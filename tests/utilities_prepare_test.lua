@@ -11,7 +11,7 @@ return function(sim, t)
     local now = 1000000
     env.time = function() return now end
 
-    local FLASK, HEAL, SHIELD, FOOD1, FOOD2, STONE = 13510, 13446, 13455, 20452, 250066, 18262
+    local FLASK, HEAL, SHIELD, FOOD1, FOOD2, STONE = 13510, 13446, 13455, 20452, 250071, 18262
     for _, id in ipairs({ FLASK, HEAL, SHIELD, FOOD1, FOOD2, STONE }) do m.maxStack[id] = 5 end
     local helm, boots = m.Item(31, "Fire Helm"), m.Item(33, "Fire Boots")
     local legs = m.Item(35, "Fire Legs")
@@ -42,6 +42,59 @@ return function(sim, t)
     NS.playerClass = "PALADIN"
     t.ok(keys("hyjal"):find("item:13454x3", 1, true) and keys("hyjal"):find("any:weaponx1", 1, true), "paladin: spell power, one oil")
     NS.playerClass = before
+    ---------------------------------------------------------------- what suits the class
+    local function offers(class, kind)
+        NS.playerClass = class
+        local out = {}
+        for _, x in ipairs(P.Offer(kind)) do out[#out + 1] = x.name end
+        NS.playerClass = before
+        return "|" .. table.concat(out, "|") .. "|"
+    end
+    local function check(class, kind, yes, no)
+        local got = offers(class, kind)
+        for _, n in ipairs(yes) do t.ok(got:find("|" .. n .. "|", 1, true), class .. " is offered " .. n) end
+        for _, n in ipairs(no) do t.ok(not got:find("|" .. n .. "|", 1, true), class .. " isn't offered " .. n) end
+    end
+    for _, class in ipairs({ "WARRIOR", "DRUID" }) do
+        check(class, "weapon", { "Dense Sharpening Stone", "Dense Weightstone" }, { "Wizard Oil", "Brilliant Mana Oil", "Frost Oil" })
+        check(class, "flask", { "Flask of the Titans", "Flask of Natural Precision" }, { "Flask of Supreme Power", "Flask of Distilled Wisdom" })
+        check(class, "potion", { "Mighty Rage Potion", "Major Healing Potion", "Free Action Potion" }, { "Major Mana Potion", "Major Spellblasting Potion" })
+        check(class, "elixir", { "Elixir of the Mongoose", "Elixir of Cunning" }, { "Greater Arcane Elixir", "Elixir of the Owl", "Greater Mageblood Elixir" })
+    end
+    check("PALADIN", "weapon", { "Brilliant Wizard Oil", "Frost Oil" }, { "Dense Sharpening Stone" })
+    check("PALADIN", "elixir", { "Greater Arcane Elixir", "Elixir of Holy Power", "Elixir of the Mongoose" }, { "Elixir of Shadow Power", "Elixir of Greater Intellect" })
+    check("PALADIN", "potion", { "Major Mana Potion" }, { "Mighty Rage Potion" })
+    check("PALADIN", "food", { "Baked Salmon", "Savory Turtle Stew" }, { "Wicked Smoothie" })
+    check("WARRIOR", "food", { "Savory Turtle Stew" }, { "Baked Salmon", "Sweetpaw Jam" })
+    check("WARRIOR", "other", { "Scroll of Protection IV", "Heavy Runecloth Bandage" }, { "Scroll of Intellect IV", "Scroll of Imbue Flame" })
+    check("MAGE", "other", { "Scroll of Imbue Flame", "Scroll of Spirit IV" }, {})
+    check("PRIEST", "weapon", { "Wizard Oil", "Dense Sharpening Stone" }, {})
+    check("PRIEST", "potion", { "Major Mana Potion" }, { "Mighty Rage Potion" })
+    NS.playerClass = "DRUID"
+    t.ok(keys("dungeons"):find("any:weaponx2", 1, true) and keys("hyjal"):find("item:13452x3", 1, true), "druid: its own suggestion")
+    NS.playerClass = before
+    t.ok(P.Suits(15138), "an item Bulwark doesn't know: fine")
+    -- "any" counts only what suits the class: Baked Salmon is spell power food
+    local function anyFood()
+        for _, st in ipairs(P:Status("dungeons")) do if st.key == "any:food" then return st end end
+    end
+    local salmon = m.bags[0][1]
+    m.bags[0][1] = m.Stack(13935, "Baked Salmon", 5)
+    t.eq(anyFood().have .. " " .. anyFood().name, "0 Any food with a buff", "warrior: doesn't count")
+    t.eq(P:Status("dungeons")[3].name, "Any weapon stone", "a warrior's row says stone")
+    NS.playerClass = "PALADIN"
+    t.eq(anyFood().have, 5, "paladin: it counts")
+    t.eq(P:Status("dungeons")[3].name, "Any weapon oil", "a paladin's says oil")
+    NS.playerClass = before
+    m.bags[0][1] = salmon
+    -- every suggested item suits its class
+    for _, class in ipairs({ "WARRIOR", "PALADIN", "DRUID" }) do
+        NS.playerClass = class
+        for _, place in ipairs({ "hyjal", "onyxia", "dungeons" }) do
+            for _, r in ipairs(P:List(place)) do t.ok(not r.item or P.Suits(r.item), class .. ": suggested " .. tostring(r.item)) end
+        end
+        NS.playerClass = before
+    end
     sim.units.player.level = 40
     t.eq(keys("dungeons"), "item:3928x5 any:foodx5 any:weaponx2", "level 40: the best potion usable then")
     t.ok(not keys("hyjal"):find("13510", 1, true), "level 40: no flask")
@@ -71,7 +124,7 @@ return function(sim, t)
     m.Put(m.Stack(HEAL, "Major Healing Potion", 2), 6)
     m.Put(m.Stack(HEAL, "Major Healing Potion", 3), 0)
     m.Put(m.Stack(FOOD1, "Smoked Desert Dumplings", 2), 6)
-    m.Put(m.Stack(FOOD2, "Soaring Pamplona", 5), 6)
+    m.Put(m.Stack(FOOD2, "Steaming Stag Steak", 5), 6)
     m.Open()
     local frame = env.BulwarkGearBank
     t.ok(frame:IsShown() and frame.plan:IsShown(), "the panel lists the plan")
@@ -201,7 +254,14 @@ return function(sim, t)
         for _, r in ipairs(page.list.rows) do if r:IsShown() then out[#out + 1] = r.name:GetText() end end
         return table.concat(out, ", ")
     end
-    t.ok(not names():find("food", 1, true) and names():find("Gear set: Fire", 1, true), "only what's missing: " .. names())
+    -- missing ones first, what's covered below them with what it is (user: a covered row that isn't there looks like a bug)
+    t.ok(names():find("Gear set: Fire.*Any food with a buff"), "missing, then covered: " .. names())
+    local food
+    for _, r in ipairs(page.list.rows) do if r:IsShown() and r.data.key == "any:food" then food = r end end
+    t.eq(food.count:GetText(), "5 / 5", "covered: how many")
+    t.eq(food.where:GetText(), "With you: Steaming Stag Steak", "which food counts")
+    t.ok(not food.skip:IsShown() and not food.order:IsShown(), "nothing to do about it")
+    t.ok(page.card.title:GetText():find("^Still missing: %d$"), "title: " .. page.card.title:GetText())
     t.ok(not page.add:IsShown() and not page.hint:IsShown(), "no editing, no Courier hint while it's there")
     page.list.rows[1].skip:Click()
     local first = page.list.rows[1].name:GetText()
@@ -225,6 +285,22 @@ return function(sim, t)
     t.eq(list.rows[1].option.label, "Flasks", "the set is on the list: flasks come first")
     list.rows[1]:Click()
     t.ok(list.rows[2].option.row.item, "unfolds")
+    -- the tooltip of the entry under the mouse
+    local tipped
+    local setItem = env.GameTooltip.SetItemByID
+    env.GameTooltip.SetItemByID = function(_, id) tipped = id end
+    list.rows[1]:GetScript("OnEnter")(list.rows[1])
+    t.eq(tipped, nil, "a heading has none")
+    list.rows[2]:GetScript("OnEnter")(list.rows[2])
+    t.eq(tipped, list.rows[2].option.row.item, "item tooltip in the Add list")
+    t.ok(env.GameTooltip:IsShown(), "shown")
+    list.rows[2]:GetScript("OnLeave")(list.rows[2])
+    t.ok(not env.GameTooltip:IsShown(), "gone with the mouse")
+    list.rows[2]:GetScript("OnEnter")(list.rows[2])
+    NS.Kit.CloseList()
+    t.ok(not env.GameTooltip:IsShown(), "gone with the list")
+    page.add:Click()
+    env.GameTooltip.SetItemByID = setItem
     local picked = list.rows[2].option.key
     list.rows[2]:Click()
     t.ok(P:Has("hyjal", picked), "picked: " .. picked)

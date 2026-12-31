@@ -299,6 +299,7 @@ end
 -- options = { { key =, label = [, icon =, iconCoords = {l, r, t, b}][, color = {r, g, b}][, header = true] }, ... }
 -- A header with onFold = function(folded) folds the entries below it (up to the next header) on a click; folded = its state.
 -- The list stays open then. A list with such headers opens at the top, so they are in view.
+-- An option with tip = function(option) gets a tooltip while the mouse is over it: tip fills GameTooltip.
 ---------------------------------------------------------------------------------------------------------------
 
 local LIST_ROW_H, LIST_MAX_ROWS = 20, 14
@@ -330,6 +331,27 @@ function Kit.Chevron(parent, c)
     return holder
 end
 
+-- Tooltip of the entry under the mouse: an option's tip(option) fills GameTooltip.
+local function ShowTip(row)
+    local o = row.option
+    if o and o.tip then
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT", 10, 0)
+        o.tip(o)
+        GameTooltip:Show()
+        list.tipRow = row
+    elseif list.tipRow then
+        list.tipRow = nil
+        GameTooltip:Hide()
+    end
+end
+
+local function HideTip()
+    if list.tipRow then
+        list.tipRow = nil
+        GameTooltip:Hide()
+    end
+end
+
 local function ListRow(i)
     local r = CreateFrame("Button", nil, list)
     r:SetHeight(LIST_ROW_H)
@@ -350,6 +372,8 @@ local function ListRow(i)
     r.icon:SetPoint("LEFT", 10, 0)
     r.text = Kit.Text(r, 12)
     r.text:SetWordWrap(false)
+    r:SetScript("OnEnter", ShowTip)
+    r:SetScript("OnLeave", HideTip)
     r:SetScript("OnClick", function(self)
         local o, onPick = self.option, list.onPick
         if o and o.onFold then
@@ -447,8 +471,14 @@ local function BuildList()
     list:SetScript("OnMouseWheel", function(_, delta)
         list.offset = list.offset - delta * 3
         DrawList()
+        for _, r in ipairs(list.rows) do                -- another entry is under the mouse now
+            if r:IsShown() and r:IsMouseOver() then ShowTip(r) end
+        end
     end)
-    list:SetScript("OnHide", function() catcher:Hide() end)
+    list:SetScript("OnHide", function()
+        catcher:Hide()
+        HideTip()
+    end)
     list:Hide()
 end
 

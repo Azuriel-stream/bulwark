@@ -35,10 +35,10 @@ end
 
 local function Changed() NS:Fire("PREPARE_CHANGED") end
 
-local placeByKey, known = {}, {}        -- known[itemID] = { kind =, level =, name = }
+local placeByKey, known = {}, {}        -- known[itemID] = { kind =, level =, name =, uses =, class = }
 for _, p in ipairs(Prepare.PLACES) do placeByKey[p.key] = p end
 for kind, list in pairs(NS.Consumables) do
-    for _, x in ipairs(list) do known[x[1]] = { kind = kind, level = x[2], name = x[3] } end
+    for _, x in ipairs(list) do known[x[1]] = { kind = kind, level = x[2], name = x[3], uses = x[4], class = x.class } end
 end
 
 function Prepare.PlaceName(key) return L["PREP_PLACE_" .. key] end
@@ -46,6 +46,44 @@ function Prepare.PlaceName(key) return L["PREP_PLACE_" .. key] end
 local function PlayerLevel()
     local level = Call(UnitLevel, "player")
     return type(level) == "number" and level or 60
+end
+
+---------------------------------------------------------------------------------------------------------------
+-- What suits the class (user, 2026-12-31: a Warrior has no use for wizard oils)
+---------------------------------------------------------------------------------------------------------------
+
+-- What a tank of each class gets something out of [ref: Method's Forever guides, kb/tanks/<class>.md]. The words come with
+-- the items (Data/Consumables.lua). An item is offered when one of its words is here, or when it has none (Free Action
+-- Potion and the like). Classes without an entry see everything they can use.
+local function Wants(more)
+    local out = {}
+    for w in ("str agi sta armor health hregen heal_self ap hit crit expertise haste resist absorb " .. more):gmatch("%S+") do
+        out[w] = true
+    end
+    return out
+end
+local WANTS = {
+    WARRIOR = Wants("rage stone"),
+    PALADIN = Wants("spell holy mana proc"),            -- oils instead of stones; Frost / Shadow Oil for threat
+    DRUID = Wants("rage stone"),                        -- stones count in bear form on Forever
+}
+local CLASS_BIT = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256, DRUID = 1024 }
+
+function Prepare.Suits(itemID)
+    local x = known[itemID]
+    if not x then return true end
+    local bit = CLASS_BIT[NS.playerClass]
+    if x.class and bit and math.floor(x.class / bit) % 2 == 0 then return false end
+    local wants = WANTS[NS.playerClass]
+    if not wants or x.uses == "" then return true end
+    for w in x.uses:gmatch("%S+") do if wants[w] then return true end end
+    return false
+end
+
+-- "Any weapon stone" for a Warrior, "Any weapon oil" for a Paladin; prefix = "PREP_ANY_" or "PREP_KIND_".
+function Prepare.KindName(prefix, kind)
+    local wants = kind == "weapon" and WANTS[NS.playerClass]
+    return L[prefix .. (wants and (wants.stone and "stone" or "oil") or kind)]
 end
 
 ---------------------------------------------------------------------------------------------------------------
@@ -67,6 +105,8 @@ local SUGGEST = {
     -- One oil lasts for several uses, so 1 is enough
     PALADIN = { raid = { { FLASK, 1 }, { TOUGH, 3 }, { ARCANE, 3 }, { ARMOR, 5 }, { MANA, 5 }, { "food", 5 }, { "weapon", 1 } },
                 dungeon = { { MANA, 5 }, { "food", 5 }, { "weapon", 1 } } },
+    DRUID = { raid = { { FLASK, 1 }, { TOUGH, 3 }, { AGILITY, 3 }, { ARMOR, 5 }, { HEALTH, 5 }, { "food", 5 }, { "weapon", 5 } },
+              dungeon = { { HEALTH, 5 }, { "food", 5 }, { "weapon", 2 } } },
     OTHER = { raid = { { FLASK, 1 }, { TOUGH, 3 }, { ARMOR, 5 }, { HEALTH, 5 }, { "food", 5 } },
               dungeon = { { HEALTH, 5 }, { "food", 5 } } },
 }
@@ -182,18 +222,20 @@ end
 
 Prepare.KINDS = { "flask", "elixir", "potion", "food", "weapon", "other" }
 
--- Items of a kind the character can use, best first.
+-- Items of a kind that suit the character, best first.
 function Prepare.Offer(kind)
     local out, level = {}, PlayerLevel()
     for _, x in ipairs(NS.Consumables[kind]) do
-        if not x.hide and x[2] <= level then out[#out + 1] = { item = x[1], name = x[3] } end
+        if not x.hide and x[2] <= level and Prepare.Suits(x[1]) then out[#out + 1] = { item = x[1], name = x[3] } end
     end
     return out
 end
 
 local function AnyIDs(kind)
     local ids, level = {}, PlayerLevel()
-    for _, x in ipairs(NS.Consumables[kind] or {}) do if x[2] <= level then ids[#ids + 1] = x[1] end end
+    for _, x in ipairs(NS.Consumables[kind] or {}) do
+        if x[2] <= level and Prepare.Suits(x[1]) then ids[#ids + 1] = x[1] end
+    end
     return ids
 end
 
@@ -304,7 +346,7 @@ end
 
 -- The list of a place with where everything is, in list order:
 -- { key, row, name, icon, need, have, short, bank, mail, others = { holder, ... }, free (on others, mailable), ordered,
---   get (nowhere), lost = set pieces found nowhere, skipped, gone = the set doesn't exist any more, ignored }
+--   with = names of what counts as with you ("any" rows), get (nowhere), lost = set pieces found nowhere, skipped, gone = the set doesn't exist any more, ignored }
 -- quick = without Courier (the reminder tile only needs what's missing).
 function Prepare:Status(key, quick)
     local out = {}
@@ -312,7 +354,7 @@ function Prepare:Status(key, quick)
     local cf = not quick and Courier() or nil
     for _, row in ipairs(self:List(key)) do
         local st = { key = Prepare.RowKey(row), row = row, need = row.n or 1, have = 0, bank = 0, mail = 0, free = 0,
-                     ordered = 0, get = 0, others = {}, lost = {}, freeByID = {} }
+                     ordered = 0, get = 0, others = {}, lost = {}, with = {}, freeByID = {} }
         st.skipped = self:IsSkipped(key, st.key)
         if row.set then
             st.name = row.set
@@ -326,13 +368,14 @@ function Prepare:Status(key, quick)
             st.get = #st.lost
         else
             st.ids = row.any and AnyIDs(row.any) or { row.item }
-            st.name = row.any and L["PREP_ANY_" .. row.any] or Prepare.ItemName(row.item)
+            st.name = row.any and Prepare.KindName("PREP_ANY_", row.any) or Prepare.ItemName(row.item)
             st.icon = row.any and NS.AuditData.ICONS[row.any == "food" and "WELL_FED" or "WEAPON_BUFF"]
                 or Call(C_Item.GetItemIconByID, row.item)
             local holders = {}
             for _, id in ipairs(st.ids) do
                 local with, bank = Count(id, index)
                 st.have, st.bank = st.have + with, st.bank + bank
+                if row.any and with > 0 then st.with[#st.with + 1] = Prepare.ItemName(id) end
                 if cf then AskCourier(cf, id, st, holders) end
             end
             for _, h in pairs(holders) do
@@ -381,6 +424,12 @@ function Prepare.Places(st)
         end
     end
     return out
+end
+
+-- "With you", for an "any" row with what that is: "With you: Savory Turtle Stew, Spider Sausage"
+function Prepare.With(st)
+    if #st.with == 0 then return L["PREP_WITH"] end
+    return string.format(L["PREP_WITH_ITEMS"], table.concat(st.with, ", "))
 end
 
 -- "1 in your bank, 3 in Kaelen's mailbox, 1 still to get"

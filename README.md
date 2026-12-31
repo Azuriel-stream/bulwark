@@ -272,7 +272,8 @@ these values, so the pages keep the last ones).
   Tick "Ignore this set" for temporary sets the panel should leave alone.
 - **Prepare:** choose where you're going (The Barrow Deeps, Hyjal Summit, Onyxia's Lair or dungeons) and see what's missing and
   where it is. Each place has its own list of gear sets, flasks, elixirs, potions, food, weapon stones and oils, with amounts; it
-  starts as a suggestion for your class, and **Edit list** makes it yours. Food and stones can be "any", or one you pick; for
+  starts as a suggestion for your class, and **Edit list** makes it yours. What you already have is listed
+  below what's missing. **Add** offers what suits a Warrior, Paladin or Druid tank (other classes see everything they can use). Food and stones can be "any", or one you pick; for
   anything else, drop the item from your bags on **Add**. At the bank, the panel lists what it can hand you: **Take out**,
   **Take all**, or **Not needed** when plans changed (for the next 12 hours). If you enter the place without something on
   the list, an Audit tile says so; click it to hide it for that run (switch: Audit > Gear).

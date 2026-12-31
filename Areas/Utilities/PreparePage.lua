@@ -3,7 +3,8 @@ local L, Kit, Gear, Bank, Prepare = NS.L, NS.Kit, NS.GearAudit, NS.GearBank, NS.
 local C = Kit.C
 
 -- Prepare page (Prepare.lua has the lists and the counting). Two views of the same rows: what's still missing and where it
--- is, and the whole list for editing.
+-- is, with what you already have below it (user, 2026-12-31: a covered row that isn't there looks like a bug), and the
+-- list for editing.
 
 local GOOD = { 0.30, 0.85, 0.45, 1 }
 local ROWS, ROW_H = 8, 38
@@ -21,6 +22,7 @@ function Prepare.ShowTooltip(owner, st)
         return
     end
     GameTooltip:AddDoubleLine(L["PREP_TIP_WITH"], string.format(L["PREP_COUNT"], st.have, st.need), 1, 1, 1, g[1], g[2], g[3])
+    if #st.with > 0 then GameTooltip:AddLine(Prepare.With(st), m[1], m[2], m[3], true) end
     for _, p in ipairs(Prepare.Places(st)) do
         GameTooltip:AddDoubleLine(p.text, p.age or L["PREP_TIP_NOW"], 1, 1, 1, m[1], m[2], m[3])
     end
@@ -96,14 +98,18 @@ end
 local function FillRow(row, st, editing)
     row.icon:SetTexture(st.icon or 134400)
     row.name:SetText(st.row.set and string.format(L["PREP_SET_NAME"], st.name) or st.name)
-    local off = st.skipped or st.ignored
-    Kit.SetTextColor(row.name, not editing and off and C.muted or C.text)
+    local covered = not Prepare.IsOpen(st) and st.short == 0 and not st.ignored
+    local off = not covered and (st.skipped or st.ignored)
+    Kit.SetTextColor(row.name, not editing and (off or covered) and C.muted or C.text)
+    row.icon:SetAlpha(not editing and (off or covered) and 0.5 or 1)
     local where = editing and (st.gone or st.ignored) and Prepare.Where(st) or ""
-    if not editing then where = st.skipped and L["PREP_SKIPPED"] or Prepare.Where(st) end
+    if not editing then
+        where = covered and Prepare.With(st) or st.skipped and L["PREP_SKIPPED"] or Prepare.Where(st)
+    end
     row.where:SetText(where)
 
-    local order = not editing and not off and Prepare.CanOrder(st) or 0
-    row.skip:SetShown(not editing and not st.gone and not st.ignored)
+    local order = not editing and not off and not covered and Prepare.CanOrder(st) or 0
+    row.skip:SetShown(not editing and not covered and not st.gone and not st.ignored)
     row.skip:SetLabel(st.skipped and L["PREP_UNSKIP"] or L["PREP_SKIP"])
     row.order:SetShown(order > 0)
     row.order:SetLabel(string.format(L["PREP_ORDER"], order))
@@ -117,13 +123,17 @@ local function FillRow(row, st, editing)
         row.count:SetText(st.row.set and "" or tostring(st.row.n))
         Kit.SetTextColor(row.count, C.text)
     else
-        row.count:SetPoint("RIGHT", order > 0 and row.order or row.skip, "LEFT", -12, 0)
+        if covered then
+            row.count:SetPoint("RIGHT", -8, 0)
+        else
+            row.count:SetPoint("RIGHT", order > 0 and row.order or row.skip, "LEFT", -12, 0)
+        end
         row.count:SetText((st.gone or off) and "" or string.format(L["PREP_COUNT"], st.have, st.need))
-        Kit.SetTextColor(row.count, C.warn)
+        Kit.SetTextColor(row.count, covered and GOOD or C.warn)
     end
     -- Both texts end left of the count or the "-" button. Anchored by their tops only: a RIGHT anchor would pull a text
     -- that also has a TOPLEFT one towards the middle of the row.
-    local right = editing and -134 or order > 0 and -248 or -164
+    local right = editing and -134 or order > 0 and -248 or covered and -90 or -164
     local y = where == "" and -12 or -5
     row.name:ClearAllPoints()
     row.name:SetPoint("TOPLEFT", 40, y)
@@ -137,18 +147,33 @@ end
 
 local open = {}         -- [kind] = true: heading unfolded (this session)
 
+-- What an entry is, while the mouse is over it (user, 2026-12-31).
+local function OfferTooltip(o)
+    local row = o.row
+    if row.item then
+        if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, row.item)) then
+            GameTooltip:SetText(o.label, 1, 1, 1)
+        end
+        return
+    end
+    GameTooltip:SetText(o.label, 1, 1, 1)
+    GameTooltip:AddLine(L[row.any and "PREP_ANY_TIP" or "PREP_SET_TIP"], nil, nil, nil, true)
+end
+
 local function AddOptions()
     local plan, options = Prepare:Plan(), {}
     if not plan then return options end
     local function Group(kind, entries)
         if #entries == 0 then return end
-        options[#options + 1] = { header = true, key = "h:" .. kind, label = L["PREP_KIND_" .. kind], folded = not open[kind],
+        options[#options + 1] = { header = true, key = "h:" .. kind, label = Prepare.KindName("PREP_KIND_", kind), folded = not open[kind],
                                   onFold = function(folded) open[kind] = not folded end }
         for _, o in ipairs(entries) do options[#options + 1] = o end
     end
     local function Offer(entries, row, label, icon)
         local key = Prepare.RowKey(row)
-        if not Prepare:Has(plan, key) then entries[#entries + 1] = { key = key, label = label, icon = icon, row = row } end
+        if not Prepare:Has(plan, key) then
+            entries[#entries + 1] = { key = key, label = label, icon = icon, row = row, tip = OfferTooltip }
+        end
     end
     local sets = {}
     for _, s in ipairs(Gear.Sets()) do
@@ -158,7 +183,7 @@ local function AddOptions()
     for _, kind in ipairs(Prepare.KINDS) do
         local entries = {}
         if kind == "food" or kind == "weapon" then
-            Offer(entries, { any = kind, n = Prepare.DefaultAny(kind) }, L["PREP_ANY_" .. kind])
+            Offer(entries, { any = kind, n = Prepare.DefaultAny(kind) }, Prepare.KindName("PREP_ANY_", kind))
         end
         for _, x in ipairs(Prepare.Offer(kind)) do
             local ok, icon = pcall(C_Item.GetItemIconByID, x.item)
@@ -274,25 +299,26 @@ NS:AddPage("utilities", {
             page.card.title:SetText("")
             text = L["PREP_INTRO"]
         else
-            local all, skipped = Prepare:Status(plan), {}
+            local all, covered, skipped, missing = Prepare:Status(plan), {}, {}, 0
             for _, st in ipairs(all) do
                 if editing or Prepare.IsOpen(st) then
                     rows[#rows + 1] = st
-                elseif st.skipped and st.short > 0 then
-                    skipped[#skipped + 1] = st
+                    missing = missing + 1
+                elseif not st.ignored then             -- ignored: a set the player told Bulwark to leave alone
+                    table.insert(st.short == 0 and covered or skipped, st)
                 end
             end
             if #all == 0 then
                 text = editing and L["PREP_EMPTY"] or L["PREP_EMPTY_VIEW"]
-            elseif #rows == 0 and #skipped == 0 then
-                text = L["PREP_ALL_SET"]
             end
+            for _, st in ipairs(covered) do rows[#rows + 1] = st end
             for _, st in ipairs(skipped) do rows[#rows + 1] = st end
-            page.card.title:SetText(not editing and L["PREP_CARD_MISSING"]
+            local title = missing > 0 and string.format(L["PREP_CARD_MISSING"], missing)
+                or #covered > 0 and #skipped == 0 and L["PREP_ALL_SET"] or L["PREP_CARD_NOTHING"]
+            page.card.title:SetText(not editing and (#all > 0 and title or "")
                 or string.format(L[Prepare:IsOwn(plan) and "PREP_CARD_LIST" or "PREP_CARD_SUGGESTED"], Prepare.PlaceName(plan)))
         end
         page.text:SetText(text or "")
-        Kit.SetTextColor(page.text, text == L["PREP_ALL_SET"] and GOOD or C.muted)
         page.list:Show(rows, function(row, st) FillRow(row, st, editing) end)
     end,
 })
