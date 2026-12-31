@@ -71,6 +71,8 @@ function Requests:OnClick(entry)
         OpenAllBags()
         local hint = LOCAL_HINTS[entry.key]
         if hint then NS:Print(L[hint]) end
+    elseif action.type == "run" then
+        action.run()
     end
 end
 

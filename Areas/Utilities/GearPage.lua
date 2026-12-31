@@ -634,38 +634,7 @@ local function SetLabel(key)
     return key
 end
 
--- Rows with mouse-wheel scrolling: rows[i] filled by fill(row, data[offset + i]).
-local function ScrollRows(card, count, y, make)
-    local list = { rows = {}, offset = 0 }
-    for i = 1, count do
-        local row = make(card)
-        row:SetHeight(ROW_H)
-        row:SetPoint("TOPLEFT", 10, y - (i - 1) * ROW_H)
-        row:SetPoint("RIGHT", card, "RIGHT", -10, 0)
-        list.rows[i] = row
-    end
-    list.more = Kit.Text(card, 11, C.muted)
-    list.more:SetPoint("TOPRIGHT", -14, -14)
-    card:EnableMouseWheel(true)
-    card:SetScript("OnMouseWheel", function(_, delta)
-        list.offset = math.max(0, list.offset - delta)
-        if list.redraw then list.redraw() end
-    end)
-    function list:Show(data, fill)
-        self.redraw = function() self:Show(data, fill) end
-        local maxOffset = math.max(0, #data - count)
-        self.offset = math.min(self.offset, maxOffset)
-        self.more:SetText(maxOffset > 0 and string.format(L["PICK_MORE"], self.offset + 1,
-            math.min(#data, self.offset + count), #data) or "")
-        for i, row in ipairs(self.rows) do
-            local d = data[self.offset + i]
-            row.data = d
-            row:SetShown(d ~= nil)
-            if d then fill(row, d) end
-        end
-    end
-    return list
-end
+local function ScrollRows(card, count, y, make) return Kit.ScrollRows(card, count, y, ROW_H, make) end
 
 local function TextRow(card, withRemove)
     local row = CreateFrame("Button", nil, card)

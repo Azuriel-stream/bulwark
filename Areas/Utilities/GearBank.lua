@@ -5,6 +5,7 @@ local L, Gear = NS.L, NS.GearAudit
 --   Take out: a saved set's pieces from the bank into the bags.
 --   Store:    only sets marked "keep in the bank" (Gear page). Pieces an unmarked set uses too stay with you.
 --   Swap:     take one set out and store the other marked one that is out.
+--   Plan:     sets and items (stacks, split when needed) the chosen checklist still needs (Prepare.lua).
 -- Storing a set you're wearing asks first (Bank.ask): change into another set, or store only what's in the bags.
 -- Moves use the same container calls as Courier's bank panel [in-game]: one per tick, then wait for both slots to unlock.
 -- What's left to do is read again from the game after every move, so a piece that didn't arrive is never counted.
@@ -100,19 +101,21 @@ local function ReadItems()
     for slot = 1, 19 do
         local link = Call(GetInventoryItemLink, "player", slot)
         local id = LinkID(link)
-        if id then Add("w:" .. slot, { itemID = id, link = link, where = "worn", slot = slot }) end
+        if id then Add("w:" .. slot, { itemID = id, link = link, where = "worn", slot = slot, count = 1 }) end
     end
     for bag = 0, Bank.open and BANK_LAST or READ_BAG_LAST do
         for slot = 1, Call(C_Container.GetContainerNumSlots, bag) or 0 do
             local info = Call(C_Container.GetContainerItemInfo, bag, slot)
             if info and info.itemID then
                 Add(bag .. ":" .. slot, { itemID = info.itemID, link = info.hyperlink, locked = info.isLocked, bag = bag,
-                                          slot = slot, where = bag >= BANK_FIRST and "bank" or "bags" })
+                                          count = info.stackCount or 1, bound = info.isBound == true, slot = slot, where = bag >= BANK_FIRST and "bank" or "bags" })
             end
         end
     end
     return index
 end
+
+Bank.ReadItems = ReadItems
 
 -- The client's own answer for a piece, checked against what really lies there.
 local function AtLocation(index, loc, id)
@@ -189,7 +192,7 @@ function Bank:Read()
         end
     end
     table.sort(list, function(a, b) return a.name < b.name end)
-    return list, byKey
+    return list, byKey, index
 end
 
 -- The sets the panel lists: kept in the bank, or with a piece in there. Each with its swap partner (another kept set
@@ -248,13 +251,80 @@ function Bank.FreeBags() return FreeSlots(0, BAG_LAST) end
 function Bank.FreeBank() return FreeSlots(BANK_FIRST, BANK_LAST) end
 
 ---------------------------------------------------------------------------------------------------------------
--- Moving. job = { pull = { key, ... }, store = key, wear = key, out, stored = moved piece names, tries, moves }
+-- Items of a plan: stacks, taken whole or split. task = { key, name, ids = { itemID, ... }, target = units with you, got }
 ---------------------------------------------------------------------------------------------------------------
+
+local function MaxStack(id, index)
+    local max = Call(C_Item.GetItemMaxStackSizeByID, id)
+    max = type(max) == "number" and max or 1
+    for _, e in ipairs(index.byID[id] or {}) do max = math.max(max, e.count) end      -- not loaded yet: what we see
+    return max
+end
+
+-- The stack to take `want` units from: exactly that many, else the smallest bigger one, else the biggest. Unlocked first.
+local function PickStack(stacks, want)
+    local best, bestRank
+    for _, e in ipairs(stacks) do
+        local rank = e.count == want and 0 or e.count > want and e.count or 10000 - e.count
+        if e.locked then rank = rank + 100000 end
+        if not best or rank < bestRank then best, bestRank = e, rank end
+    end
+    return best
+end
+
+-- The next move of a task: source stack, units, and the stack in the bags it goes onto (nil = a free slot).
+-- nil when the task is done or the bank has nothing (more) for it.
+local function NextStack(task, index, left)
+    local with, bank = 0, {}
+    for _, id in ipairs(task.ids) do
+        for _, e in ipairs(index.byID[id] or {}) do
+            if e.where ~= "bank" then with = with + e.count
+            elseif e.count > 0 and left(e) then bank[#bank + 1] = e end
+        end
+    end
+    local short = task.target - with
+    if short <= 0 or #bank == 0 then return nil end
+    local src = PickStack(bank, short)
+    local max, onto = MaxStack(src.itemID, index), nil
+    for _, e in ipairs(index.byID[src.itemID]) do
+        if e.where == "bags" and not e.locked and e.bound == src.bound and e.count < max
+            and (not onto or e.count > onto.count) then onto = e end
+    end
+    return src, math.min(short, src.count, onto and max - onto.count or src.count), onto
+end
+
+-- Free slots a task needs, by playing it through on a copy.
+local function SlotsNeeded(task, index)
+    local copy, slots = { byID = {} }, 0
+    for _, id in ipairs(task.ids) do
+        for _, e in ipairs(index.byID[id] or {}) do
+            copy.byID[id] = copy.byID[id] or {}
+            table.insert(copy.byID[id], { itemID = id, where = e.where, count = e.count, bound = e.bound })
+        end
+    end
+    while true do
+        local src, n, onto = NextStack(task, copy, function() return true end)
+        if not src then return slots end
+        src.count = src.count - n
+        if onto then
+            onto.count = onto.count + n
+        else
+            slots = slots + 1
+            table.insert(copy.byID[src.itemID], { itemID = src.itemID, where = "bags", count = n, bound = src.bound })
+        end
+    end
+end
+
+---------------------------------------------------------------------------------------------------------------
+-- Moving. job = { pull = { key, ... }, store = key, wear = key, items = tasks, out, stored = moved pieces, tries, moves }
+---------------------------------------------------------------------------------------------------------------
+
+local function TryKey(e) return e.place .. "#" .. e.itemID end
 
 -- What's left: pieces to take out, pieces to store. Pieces of the sets being taken out or put on are never stored.
 local function Todo(job, byKey)
     local pulls, stores, keep, seen = {}, {}, {}, {}
-    local function Left(p) return (job.tries[p.at.place .. "#" .. p.itemID] or 0) < MAX_TRIES end
+    local function Left(p) return (job.tries[TryKey(p.at)] or 0) < MAX_TRIES end
     local function Want(key)
         local s = key and byKey[key]
         if not s then return end
@@ -275,6 +345,14 @@ local function Todo(job, byKey)
     return pulls, stores
 end
 
+-- The next stack to move for the job's items: task, source, units, target stack.
+local function TodoItem(job, index)
+    for _, task in ipairs(job.items) do
+        local src, n, onto = NextStack(task, index, function(e) return (job.tries[TryKey(e)] or 0) < MAX_TRIES end)
+        if src then return task, src, n, onto end
+    end
+end
+
 local function End(text)
     if ticker then ticker:Cancel() end
     ticker = nil
@@ -289,9 +367,14 @@ local function Summary(job)
     local parts = {}
     local function Add(key, ...) parts[#parts + 1] = string.format(L[key], ...) end
     if #job.out > 0 then Add("BANK_DONE_OUT", #job.out) end
+    local got = {}
+    for _, task in ipairs(job.items) do
+        if task.got > 0 then got[#got + 1] = string.format(L["PREP_AMOUNT"], task.got, task.name) end
+    end
+    if #got > 0 then Add("BANK_DONE_ITEMS", table.concat(got, ", ")) end
     if job.changed then Add("BANK_DONE_WORN", job.wear) end
     if #job.stored > 0 then Add("BANK_DONE_STORED", #job.stored, job.store) end
-    if #job.out + #job.stored == 0 then Add("BANK_DONE_NOTHING") end
+    if #job.out + #job.stored + #got == 0 then Add("BANK_DONE_NOTHING") end
     return parts, Add
 end
 
@@ -302,7 +385,7 @@ function Bank:Stop(reason)
     End(string.format(L["BANK_STOPPED"], reason) .. " " .. table.concat(parts, " "))
 end
 
-local function Finish(job, byKey)
+local function Finish(job, byKey, index)
     local parts, Add = Summary(job)
     local stuck, lost = {}, {}
     for _, key in ipairs(job.pull) do
@@ -313,7 +396,7 @@ local function Finish(job, byKey)
     local s = job.store and byKey[job.store]
     if s then
         for _, p in ipairs(s.store) do
-            if (job.tries[p.at.place .. "#" .. p.itemID] or 0) >= MAX_TRIES then stuck[#stuck + 1] = p end
+            if (job.tries[TryKey(p.at)] or 0) >= MAX_TRIES then stuck[#stuck + 1] = p end
         end
         for _, p in ipairs(s.missing) do lost[#lost + 1] = p end
         if #s.worn > 0 then Add("BANK_DONE_STILL_WORN", Bank.PieceNames(s.worn)) end
@@ -323,7 +406,12 @@ local function Finish(job, byKey)
             Add("BANK_DONE_SHARED", Bank.PieceNames(s.shared))
         end
     end
-    if #stuck > 0 then Add("BANK_DONE_STUCK", Bank.PieceNames(stuck)) end
+    local names = {}
+    if #stuck > 0 then names[1] = Bank.PieceNames(stuck) end
+    for _, task in ipairs(job.items) do            -- the bank still has some, but it wouldn't move
+        if NextStack(task, index, function() return true end) then names[#names + 1] = task.name end
+    end
+    if #names > 0 then Add("BANK_DONE_STUCK", table.concat(names, ", ")) end
     if #lost > 0 then Add("BANK_DONE_MISSING", Bank.PieceNames(lost)) end
     End(table.concat(parts, " "))
 end
@@ -336,7 +424,7 @@ end
 local function Move(job, p, toBank)
     local _, bag, slot = (toBank and Bank.FreeBank or Bank.FreeBags)()
     local src = p.at
-    local try = src.place .. "#" .. p.itemID
+    local try = TryKey(src)
     job.tries[try] = (job.tries[try] or 0) + 1
     job.moves = job.moves + 1
     job.status = string.format(L[toBank and "BANK_STORING" or "BANK_TAKING"], (Bank.PieceName(p)))
@@ -351,6 +439,30 @@ local function Move(job, p, toBank)
     Trace("item %d: %s -> %d:%d", p.itemID, src.place, bag, slot)
     job.wait = { at = GetTime(), from = src, bag = bag, slot = slot, itemID = p.itemID,
                  done = toBank and job.stored or job.out, piece = p }
+end
+
+local function MoveItem(job, task, src, n, onto)
+    local bag, slot = onto and onto.bag, onto and onto.slot
+    if not onto then
+        local _
+        _, bag, slot = Bank.FreeBags()
+    end
+    local try = TryKey(src)
+    job.tries[try] = (job.tries[try] or 0) + 1
+    job.moves = job.moves + 1
+    job.status = string.format(L["BANK_TAKING"], task.name)
+    ClearCursor()
+    if n < src.count then
+        C_Container.SplitContainerItem(src.bag, src.slot, n)
+    else
+        C_Container.PickupContainerItem(src.bag, src.slot)
+    end
+    C_Container.PickupContainerItem(bag, slot)
+    local took = not CursorHasItem()
+    Trace("item %d x%d: %s (%d) -> %d:%d%s", src.itemID, n, src.place, src.count, bag, slot, took and "" or " didn't take")
+    if not took then return ClearCursor() end
+    job.wait = { at = GetTime(), from = src, bag = bag, slot = slot, itemID = src.itemID, try = try,
+                 task = task, n = n, count = (onto and onto.count or 0) + n }
 end
 
 local function Wear(job, set)
@@ -369,10 +481,13 @@ function Bank:Tick()
     local w = job.wait
     if w then
         local info = Call(C_Container.GetContainerItemInfo, w.bag, w.slot)
-        local arrived = info and info.itemID == w.itemID and not info.isLocked
+        local arrived = info and info.itemID == w.itemID and not info.isLocked and (info.stackCount or 1) >= (w.count or 1)
         if not arrived or Locked(w.from.bag, w.from.slot) then
             if now - w.at < MOVE_WAIT then return end
             Trace("item %d didn't arrive", w.itemID)
+        elseif w.task then
+            w.task.got = w.task.got + w.n
+            job.tries[w.try] = nil          -- the rest of that stack may be next
         else
             w.done[#w.done + 1] = w.piece
         end
@@ -384,11 +499,12 @@ function Bank:Tick()
         job.changing, job.changed = nil, true
     end
 
-    local _, byKey = self:Read()
+    local _, byKey, index = self:Read()
     local pulls, stores = Todo(job, byKey)
-    if #pulls + #stores == 0 then
+    local task, src, n, onto = TodoItem(job, index)
+    if #pulls + #stores == 0 and not task then
         local set = job.wear and not job.changed and byKey[job.wear]
-        if not set then return Finish(job, byKey) end
+        if not set then return Finish(job, byKey, index) end
         if InCombatLockdown() then return self:Stop(L["BANK_COMBAT"]) end
         Wear(job, set)
         return Changed()
@@ -398,23 +514,25 @@ function Bank:Tick()
     local p, toBank
     if #pulls > 0 and freeBags > 0 then p = pulls[1]
     elseif #stores > 0 and freeBank > 0 then p, toBank = stores[1], true
-    else return self:Stop(#pulls > 0 and L["BANK_BAGS_FULL"] or L["BANK_FULL"]) end
-    if p.at.locked then
+    elseif not (task and (onto or freeBags > 0)) then
+        return self:Stop((#pulls > 0 or task) and L["BANK_BAGS_FULL"] or L["BANK_FULL"])
+    end
+    if (p and p.at or src).locked then
         job.lockedAt = job.lockedAt or now
         if now - job.lockedAt >= MOVE_WAIT then self:Stop(L["BANK_LOCKED"]) end
         return
     end
     job.lockedAt = nil
-    Move(job, p, toBank)
+    if p then Move(job, p, toBank) else MoveItem(job, task, src, n, onto) end
     Changed()
 end
 
 -- Starts a job, or says why it can't: space is checked before anything moves.
-local function Start(pull, store, wear)
+local function Start(pull, store, wear, items)
     if Bank.job or not Bank.open then return false end
     Bank.ask, Bank.result = nil, nil
-    local job = { pull = pull, store = store, wear = wear, out = {}, stored = {}, tries = {}, moves = 0 }
-    local _, byKey = Bank:Read()
+    local job = { pull = pull, store = store, wear = wear, items = items or {}, out = {}, stored = {}, tries = {}, moves = 0 }
+    local _, byKey, index = Bank:Read()
     local pulls, stores = Todo(job, byKey)
     local freeBags, freeBank = Bank.FreeBags(), Bank.FreeBank()
     local later = 0        -- worn pieces that go to the bank after changing
@@ -423,16 +541,18 @@ local function Start(pull, store, wear)
             if not byKey[wear].places[p.at.place] then later = later + 1 end
         end
     end
+    local slots = #pulls
+    for _, task in ipairs(job.items) do slots = slots + SlotsNeeded(task, index) end
     local problem
     if wear and InCombatLockdown() then
         problem = L["BANK_COMBAT"]
-    elseif #pulls > freeBags + #stores then
-        problem = string.format(L["BANK_NO_BAG_SPACE"], #pulls - #stores, freeBags)
+    elseif slots > freeBags + #stores then
+        problem = string.format(L["BANK_NO_BAG_SPACE"], slots - #stores, freeBags)
     elseif #stores + later > freeBank + #pulls then
         problem = string.format(L["BANK_NO_BANK_SPACE"], #stores + later - #pulls, freeBank)
     end
-    Trace("start: out %s, store %s, wear %s; %d out, %d in, %d after changing; free %d bags, %d bank",
-        table.concat(pull, "+"), tostring(store), tostring(wear), #pulls, #stores, later, freeBags, freeBank)
+    Trace("start: out %s, store %s, wear %s; %d out, %d in, %d after changing, %d items; free %d bags, %d bank",
+        table.concat(pull, "+"), tostring(store), tostring(wear), #pulls, #stores, later, #job.items, freeBags, freeBank)
     if problem then
         End(problem)
         return false
@@ -448,6 +568,12 @@ end
 ---------------------------------------------------------------------------------------------------------------
 
 function Bank:TakeOut(key) return Start({ key }) end
+
+-- What a plan needs from the bank: set keys, and tasks { key, name, ids, target } (Prepare.lua).
+function Bank:TakePlan(sets, items)
+    for _, task in ipairs(items) do task.got = 0 end
+    return Start(sets, nil, nil, items)
+end
 
 -- Sets to change into: the one being taken out, the default set, then the others that aren't kept in the bank.
 function Bank:WearChoices()

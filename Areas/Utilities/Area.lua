@@ -531,6 +531,7 @@ area.commandHelp = {
     "|cffffd160/bwk utilities avoid|r  " .. L["HELP_UTIL_AVOID"],
     "|cffffd160/bwk utilities tracker [reset]|r  " .. L["HELP_UTIL_TRACKER"],
     "|cffffd160/bwk utilities bank|r  " .. L["HELP_UTIL_BANK"],
+    "|cffffd160/bwk utilities prepare|r  " .. L["HELP_UTIL_PREPARE"],
 }
 
 function area.command(args)
@@ -558,6 +559,8 @@ function area.command(args)
         end
     elseif cmd == "bank" then
         NS.GearBankPanel:Reopen()
+    elseif cmd == "prepare" then
+        NS.Window:Open("utilities", "prepare")
     else
         for _, line in ipairs(area.commandHelp) do print("  " .. line) end
     end

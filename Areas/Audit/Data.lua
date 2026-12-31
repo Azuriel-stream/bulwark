@@ -223,6 +223,7 @@ D.ICONS = {
     DEFENSE_SKILL = "Interface\\Icons\\Ability_Defend",
     NO_SHIELD = "Interface\\Icons\\INV_Shield_06",
     DURABILITY = "Interface\\Icons\\Trade_BlackSmithing",
+    PREPARE = "Interface\\Icons\\INV_Misc_Note_01",
     UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark",
 }
 

@@ -322,7 +322,8 @@ end
 --   defense skill 2+ points below level x 5 (groups only: it lags after every level-up while you quest; the last point
 --   before the cap can take 1,000+ hits and is worth 0.04 % per avoidance stat, so cap - 1 counts as maxed),
 --   tanking (Defensive Stance / Righteous Fury) without a shield,
---   an equipped item at or below c.durabilityWarn % durability.
+--   an equipped item at or below c.durabilityWarn % durability,
+--   in the raid or dungeon you prepared for without everything on that list (Utilities > Prepare). Click hides it.
 function Scanner.GearWarnings(c, solo, byId)
     local out = {}
     local level = Utils.SafeNumber(UnitLevel("player"))
@@ -358,6 +359,13 @@ function Scanner.GearWarnings(c, solo, byId)
             local name = type(link) == "string" and link:match("%[(.-)%]") or "?"
             out[#out + 1] = GearTile("DURABILITY", string.format(L["GEAR_DURABILITY_DETAIL"], name, lowest))
         end
+    end
+    local missing = c.checkPrepare and NS.Prepare:Reminder()
+    if missing then
+        local tile = GearTile("PREPARE", missing)
+        tile.hint = "HINT_PREPARE"
+        tile.action = { type = "run", run = function() NS.Prepare:Dismiss() end }
+        out[#out + 1] = tile
     end
     return out
 end

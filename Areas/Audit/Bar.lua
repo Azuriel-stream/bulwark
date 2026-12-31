@@ -127,7 +127,7 @@ local function TileDefs(class)
     end
     defs[#defs + 1] = { tileKey = "HEALTHSTONE", kind = "plain", icon = D.ICONS.HEALTHSTONE }
     -- Tank gear warnings (Scanner step 5)
-    for _, key in ipairs({ "DEFENSE_SKILL", "NO_SHIELD", "DURABILITY" }) do
+    for _, key in ipairs({ "DEFENSE_SKILL", "NO_SHIELD", "DURABILITY", "PREPARE" }) do
         defs[#defs + 1] = { tileKey = "GEAR:" .. key, kind = "plain", icon = D.ICONS[key] }
     end
     return defs

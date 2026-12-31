@@ -47,7 +47,8 @@ marking keys again under Keybindings > AddOns > Bulwark.
 | `/bwk mark brief [preview\|status\|test]` | post the interrupt briefing for the pack in view; `preview` prints it only, `status` says why the tile is hidden, `test` shows the tile solo |
 | `/bwk utilities avoid` | print your attack table (same as the Avoidance page) |
 | `/bwk utilities tracker [reset]` | show or hide the enchant mats tracker; `reset` moves it back under the minimap |
-| `/bwk utilities bank` | show the gear set panel again while your bank is open |
+| `/bwk utilities bank` | show the bank panel again while your bank is open |
+| `/bwk utilities prepare` | open the Prepare page |
 
 ## Alerts
 
@@ -269,6 +270,14 @@ these values, so the pages keep the last ones).
   At the bank a panel takes it out, stores it, or swaps it with another one. Pieces your other sets use stay with you, and missing
   pieces are named. If you're wearing the set you store, Bulwark offers to change you into another one, your default set first.
   Tick "Ignore this set" for temporary sets the panel should leave alone.
+- **Prepare:** choose where you're going (The Barrow Deeps, Hyjal Summit, Onyxia's Lair or dungeons) and see what's missing and
+  where it is. Each place has its own list of gear sets, flasks, elixirs, potions, food, weapon stones and oils, with amounts; it
+  starts as a suggestion for your class, and **Edit list** makes it yours. Food and stones can be "any", or one you pick; for
+  anything else, drop the item from your bags on **Add**. At the bank, the panel lists what it can hand you: **Take out**,
+  **Take all**, or **Not needed** when plans changed (for the next 12 hours). If you enter the place without something on
+  the list, an Audit tile says so; click it to hide it for that run (switch: Audit > Gear).
+  **With CourierForever installed** (optional, never required) it also counts your mailbox and your other characters, and
+  **Order** asks them to send what you're missing.
 - **Enchant list:** the enchants you ticked and the mats they still need, have/need counted over bags and bank.
   An enchant drops off once it's on the item. For a quest reward such as an arcanum, the list shows what the quest
   takes instead. Things nobody can sell are marked "can't be bought" (hover for where to get them) and never go to

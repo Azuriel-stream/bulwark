@@ -656,6 +656,39 @@ function Kit.Card(parent, title)
     return card
 end
 
+-- Rows with mouse-wheel scrolling: rows[i] filled by fill(row, data[offset + i]).
+function Kit.ScrollRows(card, count, y, rowH, make)
+    local list = { rows = {}, offset = 0 }
+    for i = 1, count do
+        local row = make(card)
+        row:SetHeight(rowH)
+        row:SetPoint("TOPLEFT", 10, y - (i - 1) * rowH)
+        row:SetPoint("RIGHT", card, "RIGHT", -10, 0)
+        list.rows[i] = row
+    end
+    list.more = Kit.Text(card, 11, C.muted)
+    list.more:SetPoint("TOPRIGHT", -14, -14)
+    card:EnableMouseWheel(true)
+    card:SetScript("OnMouseWheel", function(_, delta)
+        list.offset = math.max(0, list.offset - delta)
+        if list.redraw then list.redraw() end
+    end)
+    function list:Show(data, fill)
+        self.redraw = function() self:Show(data, fill) end
+        local maxOffset = math.max(0, #data - count)
+        self.offset = math.min(self.offset, maxOffset)
+        self.more:SetText(maxOffset > 0 and string.format(NS.L["PICK_MORE"], self.offset + 1,
+            math.min(#data, self.offset + count), #data) or "")
+        for i, row in ipairs(self.rows) do
+            local d = data[self.offset + i]
+            row.data = d or false
+            row:SetShown(d ~= nil)
+            if d then fill(row, d) end
+        end
+    end
+    return list
+end
+
 -- Page heading + one-line description at the top of a page. Returns the y offset where content can start.
 function Kit.PageHeader(parent, title, desc)
     local h = Kit.Text(parent, 18, C.goldText)

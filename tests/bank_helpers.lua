@@ -1,6 +1,6 @@
 -- Fake bank, bags, worn gear and saved gear sets for the gear bank tests (require("bank_helpers")).
 -- Items are objects, so two copies of one item stay apart. Moves arrive after 0.2 s with both slots locked, like the
--- client. Bank bags (6 = base bank, 7+ = bank bags) read 0 slots while the bank is closed [in-game].
+-- client. m.Stack items have a count: they split (SplitContainerItem) and merge. Bank bags (6 = base bank, 7+ = bank bags) read 0 slots while the bank is closed [in-game].
 local H = {}
 
 local P, B, K = 0x00100000, 0x00200000, 0x00400000
@@ -17,6 +17,26 @@ function H.Install(sim, opts)
         sim.itemNames[id] = name
         return { id = id, link = "|cffffffff|Hitem:" .. id .. "::::::::60|h[" .. name .. "]|h|r" }
     end
+    function m.Stack(id, name, count, bound)
+        local x = m.Item(id, name)
+        x.count, x.bound, x.stack = count, bound == true, true
+        return x
+    end
+    -- units of an item: in the bags, in the bank
+    function m.Units(id)
+        local bags, bank = 0, 0
+        for bag, c in pairs(m.bags) do
+            for slot = 1, c.size do
+                local x = c[slot]
+                if x and x.id == id then
+                    if bag >= 6 then bank = bank + (x.count or 1) else bags = bags + (x.count or 1) end
+                end
+            end
+        end
+        return bags, bank
+    end
+    m.maxStack = {}
+    env.C_Item.GetItemMaxStackSizeByID = function(id) return m.maxStack[id] end
     function m.Put(item, bag, slot)
         if not slot then
             slot = 1
@@ -46,7 +66,8 @@ function H.Install(sim, opts)
         end,
         GetContainerItemInfo = function(bag, slot)
             local x = At(bag, slot)
-            return x and { itemID = x.id, hyperlink = x.link, isLocked = x.locked == true, stackCount = 1, isBound = true } or nil
+            return x and { itemID = x.id, hyperlink = x.link, isLocked = x.locked == true, stackCount = x.count or 1,
+                           isBound = not x.stack or x.bound } or nil
         end,
         GetContainerItemLink = function(bag, slot) local x = At(bag, slot) return x and x.link end,
         GetContainerItemEquipmentSetInfo = function(bag, slot)
@@ -56,6 +77,12 @@ function H.Install(sim, opts)
             end
             return x ~= nil and #names > 0, table.concat(names, ", ")
         end,
+        SplitContainerItem = function(bag, slot, n)
+            local x = At(bag, slot)
+            if m.cursor or not x or x.locked or not x.stack or n >= x.count then return end
+            m.cursor = { item = x, bag = bag, slot = slot, n = n }
+            x.locked = true
+        end,
         PickupContainerItem = function(bag, slot)
             local c = m.cursor
             if not c then
@@ -63,12 +90,20 @@ function H.Install(sim, opts)
                 if x and not x.locked then m.cursor = { item = x, bag = bag, slot = slot }; x.locked = true end
                 return
             end
-            if not Readable(bag) or slot > m.bags[bag].size or m.bags[bag][slot] then return end
+            if not Readable(bag) or slot > m.bags[bag].size then return end
+            local onto, n = m.bags[bag][slot], c.n or c.item.count
+            if onto and not (onto.stack and onto.id == c.item.id and onto.bound == c.item.bound and not onto.locked
+                and onto.count + n <= m.maxStack[onto.id]) then return end
+            if onto then onto.locked = true end
             m.cursor = nil
             m.moves = m.moves + 1
             env.C_Timer.After(0.2, function()
                 c.item.locked = nil
-                if not m.stuck[c.item] then
+                if onto then onto.locked = nil end
+                if not m.stuck[c.item] and c.item.stack then
+                    if n == c.item.count then m.bags[c.bag][c.slot] = nil else c.item.count = c.item.count - n end
+                    if onto then onto.count = onto.count + n else m.bags[bag][slot] = m.Stack(c.item.id, sim.itemNames[c.item.id], n, c.item.bound) end
+                elseif not m.stuck[c.item] then
                     m.bags[c.bag][c.slot] = nil
                     m.bags[bag][slot] = c.item
                 end
