@@ -270,6 +270,10 @@ these values, so the pages keep the last ones).
   At the bank a panel takes it out, stores it, or swaps it with another one. Pieces your other sets use stay with you, and missing
   pieces are named. If you're wearing the set you store, Bulwark offers to change you into another one, your default set first.
   Tick "Ignore this set" for temporary sets the panel should leave alone.
+- **Better pieces for resistance sets:** give a set the purpose Resistance and its school on the Gear page. When you own a piece
+  with more of that resistance than the saved one (or the saved one is gone), Bulwark says so once in chat and lists it on the Gear
+  page and beside the bank, with what you gain and lose. **Use it** updates the saved set: the game can only save what you're
+  wearing, so Bulwark puts the set on, saves it and changes you back. **No thanks** drops the suggestion.
 - **Prepare:** choose where you're going (The Barrow Deeps, Hyjal Summit, Onyxia's Lair or dungeons) and see what's missing and
   where it is. Each place has its own list of gear sets, flasks, elixirs, potions, food, weapon stones and oils, with amounts; it
   starts as a suggestion for your class, and **Edit list** makes it yours. What you already have is listed

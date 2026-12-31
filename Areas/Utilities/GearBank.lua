@@ -28,6 +28,7 @@ Bank.open = false
 Bank.job = nil
 Bank.ask = nil                              -- { store = key, pull = key or nil, choice = key or nil }
 Bank.result = nil                           -- text of the last job
+Bank.hold = nil                             -- true while GearAdvice.lua is updating a set: the buttons wait
 
 local events = CreateFrame("Frame")
 local ticker
@@ -43,6 +44,8 @@ local function Trace(fmt, ...)
     t[#t + 1] = string.format("%.1f ", GetTime()) .. string.format(fmt, ...)
     while #t > TRACE_MAX do table.remove(t, 1) end
 end
+
+Bank.Trace = Trace
 
 local function Changed() NS:Fire("GEAR_BANK_CHANGED") end
 
@@ -528,8 +531,8 @@ function Bank:Tick()
 end
 
 -- Starts a job, or says why it can't: space is checked before anything moves.
-local function Start(pull, store, wear, items)
-    if Bank.job or not Bank.open then return false end
+local function Start(pull, store, wear, items, advice)
+    if Bank.job or not Bank.open or (Bank.hold and not advice) then return false end
     Bank.ask, Bank.result = nil, nil
     local job = { pull = pull, store = store, wear = wear, items = items or {}, out = {}, stored = {}, tries = {}, moves = 0 }
     local _, byKey, index = Bank:Read()
@@ -575,6 +578,19 @@ function Bank:TakePlan(sets, items)
     return Start(sets, nil, nil, items)
 end
 
+-- For GearAdvice.lua: the whole set and the new piece (one more of it than you have now), and the set back in again.
+function Bank:TakeForAdvice(x)
+    local items = {}
+    if x.where == "bank" then
+        local with = 0
+        for _, e in ipairs(ReadItems().byID[x.itemID] or {}) do if e.where ~= "bank" then with = with + e.count end end
+        items[1] = { key = x.key, name = Bank.PieceName({ itemID = x.itemID, at = x, slot = 0 }), ids = { x.itemID }, target = with + 1, got = 0 }
+    end
+    return Start({ x.set }, nil, nil, items, true)
+end
+
+function Bank:StoreForAdvice(key) return Start({}, key, nil, nil, true) end
+
 -- Sets to change into: the one being taken out, the default set, then the others that aren't kept in the bank.
 function Bank:WearChoices()
     local ask, choices = self.ask, {}
@@ -600,14 +616,14 @@ local function Ask(store, pull)
 end
 
 function Bank:Store(key)
-    if self.job or not self.open or not self:IsKept(key) then return end
+    if self.job or self.hold or not self.open or not self:IsKept(key) then return end
     local _, byKey = self:Read()
     if byKey[key] and #byKey[key].worn > 0 then return Ask(key) end
     Start({}, key)
 end
 
 function Bank:Swap(key, other)
-    if self.job or not self.open or not self:IsKept(other) then return end
+    if self.job or self.hold or not self.open or not self:IsKept(other) then return end
     local _, byKey = self:Read()
     if byKey[other] and #byKey[other].worn > 0 then return Ask(other, key) end
     Start({ key }, other)

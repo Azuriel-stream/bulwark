@@ -15,6 +15,7 @@ local GOOD = { 0.30, 0.85, 0.45, 1 }
 local SLOT_SIZE, SLOT_STEP = 34, 37
 local DOLL_W = 250
 local PANEL_X = 266
+local ADVICE_ROWS = 2                  -- better pieces for a resistance set (GearAdvice.lua), in the summary's place
 
 local SLOT_NAMES = {
     [1] = "HEADSLOT", [2] = "NECKSLOT", [3] = "SHOULDERSLOT", [5] = "CHESTSLOT", [6] = "WAISTSLOT", [7] = "LEGSSLOT",
@@ -378,6 +379,7 @@ NS:AddPage("utilities", {
         page.default:SetPoint("TOPLEFT", -2, y - 8 * SLOT_STEP - 28)
         page.ignore = Kit.Checkbox(parent, L["OPT_SET_IGNORE"], L["OPT_SET_IGNORE_DESC"], function(on)
             NS.GearBank:SetIgnored(page.set.key, on)
+            NS.GearAdvice:Refresh()
             page:refresh()
         end)
         page.ignore:SetPoint("TOPLEFT", -2, y - 8 * SLOT_STEP - 52)
@@ -407,6 +409,7 @@ NS:AddPage("utilities", {
         for i, key in ipairs(Gear.PURPOSES) do
             local b = Toggle(set, L["PURPOSE_" .. key], 84, function()
                 Gear.Config(page.set.key).purpose = key
+                NS.GearAdvice:Refresh()
                 page:refresh()
             end)
             b:SetPoint("TOPLEFT", 12 + (i - 1) * 88, -74)
@@ -418,6 +421,7 @@ NS:AddPage("utilities", {
             for i, s in ipairs(Gear.SCHOOLS) do
                 if s == c.school then c.school = Gear.SCHOOLS[i % #Gear.SCHOOLS + 1]; break end
             end
+            NS.GearAdvice:Refresh()
             page:refresh()
         end)
         page.school:SetPoint("TOPLEFT", 12, -104)
@@ -446,6 +450,17 @@ NS:AddPage("utilities", {
         local listBtn = Kit.Button(sum, L["BTN_ENCHANT_LIST"], 120, OpenList)
         listBtn:SetPoint("BOTTOMRIGHT", -12, 10)
         page.summary = sum
+
+        -- Better pieces for this resistance set: replaces the summary until they're answered
+        local advice = Kit.Card(parent, L["ADVICE_TITLE"])
+        advice:SetPoint("TOPLEFT", PANEL_X, y - 142)
+        advice:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
+        advice:SetHeight(220)
+        advice:Hide()
+        page.advice, page.adviceRows = advice, {}
+        for i = 1, ADVICE_ROWS do page.adviceRows[i] = NS.GearAdvice.BuildRow(advice, 344) end
+        page.adviceMore = Kit.Text(advice, 11, C.muted)
+        page.adviceMore:SetPoint("TOPRIGHT", -14, -14)
 
         -- Picker card (replaces the summary while a slot is open)
         local picker = Kit.Card(parent, "")
@@ -509,6 +524,7 @@ NS:AddPage("utilities", {
         end)
         NS:On("AVOIDANCE_CHANGED", Later)
         NS:On("GEAR_PICKS_CHANGED", Later)
+        NS:On("GEAR_ADVICE_CHANGED", Later)
     end,
     setModel = function(page)
         page.modelDirty = false
@@ -562,6 +578,18 @@ NS:AddPage("utilities", {
             b.pickMark:SetShown(Gear.GetPick(set.key, slot) ~= nil)
         end
         RefreshPicker(page, c)
+        local better = page.pickSlot and {} or NS.GearAdvice:For(set.key)
+        page.advice:SetShown(#better > 0)
+        if #better > 0 then page.summary:Hide() end
+        page.adviceMore:SetText(#better > ADVICE_ROWS and string.format(L["ADVICE_MORE"], #better - ADVICE_ROWS) or "")
+        local top = -42
+        for i, row in ipairs(page.adviceRows) do
+            row:SetShown(better[i] ~= nil)
+            if better[i] then
+                row:SetPoint("TOPLEFT", 14, top)
+                top = top - NS.GearAdvice.FillRow(row, better[i]) - 8
+            end
+        end
         page.listCount:SetText(string.format(L["PICK_LIST_COUNT"], Gear.OpenPicks()))
 
         -- Resistance line (worn sets only: UnitResistance reads what is worn)

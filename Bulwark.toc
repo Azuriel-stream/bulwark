@@ -80,6 +80,7 @@ Areas\Utilities\Data\Enchants.lua
 Areas\Utilities\Enchants.lua
 Areas\Utilities\GearAudit.lua
 Areas\Utilities\GearBank.lua
+Areas\Utilities\GearAdvice.lua
 Areas\Utilities\Data\Consumables.lua
 Areas\Utilities\Prepare.lua
 Areas\Utilities\AuctionHouse.lua

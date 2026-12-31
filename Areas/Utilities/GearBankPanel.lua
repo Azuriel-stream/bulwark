@@ -1,9 +1,9 @@
 local ADDON_NAME, NS = ...
-local L, Kit, Bank, Prepare = NS.L, NS.Kit, NS.GearBank, NS.Prepare
+local L, Kit, Bank, Prepare, Advice = NS.L, NS.Kit, NS.GearBank, NS.Prepare, NS.GearAdvice
 local C = Kit.C
 
 -- The panel beside the bank window: what the planned raid or dungeon still needs from the bank (Prepare.lua), then one
--- row per gear set that lives in the bank (GearBank.lua does the work).
+-- row per gear set that lives in the bank (GearBank.lua does the work), then better pieces for resistance sets (GearAdvice.lua).
 -- Click the title to fold it; x hides it until the next visit (/bwk utilities bank brings it back).
 local Panel = NS:RegisterModule("GearBankPanel", "utilities")
 
@@ -15,8 +15,9 @@ local BTN_GAP, BTN_REST, BTN_CANCEL = 6, 114, 76        -- "Change and store" ta
 local DOCK_X = 44           -- the bank's page tabs hang off its right edge [in-game, Courier]
 local GAP = 8
 local frame, rows = nil, {}
-local planRows = {}
-Panel.rows, Panel.planRows = rows, planRows       -- for tests
+local planRows, adviceRows = {}, {}
+local ADVICE_ROWS = 3                                   -- the best ones; the next follow once these are answered
+Panel.rows, Panel.planRows, Panel.adviceRows = rows, planRows, adviceRows       -- for tests
 local dismissed = false
 
 local function cfg() return NS.char.gear end
@@ -316,6 +317,8 @@ local function Create()
     end)
     frame.close:SetHeight(18)
     frame.close:SetPoint("RIGHT", -PAD, 0)          -- in line with the rows' buttons
+    frame.adviceTitle = Kit.Text(frame, 12, C.goldText)
+    frame.adviceLine = Kit.HLine(frame, 0)
     frame.status = Kit.Paragraph(frame, "", WIDTH - 2 * PAD, 11, C.text)
     BuildPlan()
     BuildAsk()
@@ -358,14 +361,14 @@ function Panel:Refresh()
         if not planned[s.key] or s.partner then list[#list + 1] = s end
     end
     if not Bank.open or dismissed or not self.enabled
-        or (#list + #here == 0 and not Bank.job and not Bank.result) then
+        or (#list + #here + #Advice.list == 0 and not Bank.job and not Bank.hold and not Bank.result) then
         frame:Hide()
         return
     end
     local folded = cfg().bankFolded == true
     frame.chevron:SetFolded(folded)
     local y = -HEADER_H - 4
-    local idle = Bank.job == nil and Bank.ask == nil
+    local idle = Bank.job == nil and Bank.ask == nil and not Bank.hold
     local planShown = #here > 0 and not folded
     frame.plan:SetShown(planShown)
     if planShown then
@@ -387,6 +390,29 @@ function Panel:Refresh()
             row:Hide()
         end
     end
+    local better = folded and 0 or #Advice.list
+    frame.adviceTitle:SetShown(better > 0)
+    frame.adviceLine:SetShown(better > 0 and #list > 0)
+    if better > 0 then
+        frame.adviceLine:ClearAllPoints()
+        frame.adviceLine:SetPoint("TOPLEFT", PAD, y)
+        frame.adviceLine:SetPoint("TOPRIGHT", -PAD, y)
+        frame.adviceTitle:SetText(better > ADVICE_ROWS and string.format(L["ADVICE_TITLE_N"], ADVICE_ROWS, better) or L["ADVICE_TITLE"])
+        frame.adviceTitle:SetPoint("TOPLEFT", PAD, y - 8)
+        y = y - 28
+    end
+    for i = 1, ADVICE_ROWS do
+        local x, row = better > 0 and Advice.list[i] or nil, adviceRows[i]
+        if x then
+            row = row or Advice.BuildRow(frame, WIDTH - 2 * PAD)
+            adviceRows[i] = row
+            row:SetPoint("TOPLEFT", PAD, y)
+            y = y - Advice.FillRow(row, x) - 10
+        elseif row then
+            row.x = nil
+            row:Hide()
+        end
+    end
     local asking = Bank.ask ~= nil and not folded
     frame.ask:SetShown(asking)
     if asking then
@@ -394,7 +420,7 @@ function Panel:Refresh()
         frame.ask:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
         y = y - FillAsk() - 8
     end
-    local status = not folded and (Bank.job and Bank.job.status or Bank.result) or nil
+    local status = not folded and (Bank.job and Bank.job.status or Advice.job and Advice.job.status or Bank.result) or nil
     frame.status:SetShown(status ~= nil)
     if status then
         frame.status:SetText(status)
@@ -431,4 +457,5 @@ NS:On("GEAR_BANK_OPENED", function()
     C_Timer.After(0.1, function() Panel:Refresh() end)
 end)
 NS:On("GEAR_BANK_CHANGED", function() Panel:Refresh() end)
+NS:On("GEAR_ADVICE_CHANGED", function() Panel:Refresh() end)
 NS:On("PREPARE_CHANGED", function() Panel:Refresh() end)
