@@ -241,6 +241,11 @@ end
 -- The tile
 ---------------------------------------------------------------------------------------------------------------
 
+local function IsResistance(key)
+    local c = NS.char.gear.sets[key]
+    return type(c) == "table" and c.purpose == "resistance"
+end
+
 -- Remembers the last set worn that isn't meant for a boss here: the one to change back into.
 local function NoteWorn(place)
     local forBoss = {}
@@ -249,15 +254,20 @@ local function NoteWorn(place)
         if set then forBoss[set.key] = true end
     end
     for _, set in ipairs(Gear.Sets()) do
-        local c = NS.char.gear.sets[set.key]
-        if set.worn and not set.current and not forBoss[set.key] and not (type(c) == "table" and c.purpose == "resistance") then
+        if set.worn and not set.current and not forBoss[set.key] and not IsResistance(set.key) then
             cfg().back = set.key
             return
         end
     end
 end
 
-local function BackSet() return SetByKey(cfg().back) or SetByKey(Bank:DefaultSet()) end
+-- Never a resistance set: one may have been remembered before it was marked as such (user's saved data, 2026-12-31).
+local function BackSet()
+    for _, key in ipairs({ cfg().back or false, Bank:DefaultSet() or false }) do
+        local set = key and not IsResistance(key) and SetByKey(key)
+        if set then return set end
+    end
+end
 
 -- After a kill the next boss in the raid may want the same set: no changing back and forth.
 local function NextWants(place, instance, difficulty, key)

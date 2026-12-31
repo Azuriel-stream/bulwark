@@ -241,6 +241,16 @@ return function(_, t)
     t.eq(Tile(), "back Tank", "dead: change back")
     A.Rescan(sim); tile = A.Find(sim, "GEAR:BOSS_SET")
     t.ok(tile and tile.item.label == "Change back: Tank", "same tile")
+    -- The remembered set was marked Resistance later on: the default set instead, or none
+    c.back = "Purple"
+    t.eq(Tile(), "-", "no default set: nothing, never another resistance set")
+    NS.GearBank:SetDefault("Threat", true)
+    t.eq(Tile(), "back Threat", "the default set")
+    NS.GearAudit.Config("Threat").purpose = "resistance"
+    t.eq(Tile(), "-", "unless that is one too")
+    NS.GearAudit.Config("Threat").purpose = "threat"
+    NS.GearBank:SetDefault("Threat", false)
+    c.back = "Tank"
     See("nameplate1", NE_M)
     t.eq(Tile(), "back Tank", "a boss without a set in view: still")
     tile:Click(); sim:Advance(6)
@@ -283,6 +293,20 @@ return function(_, t)
     t.eq(Tile(), "wear Threat", "next week they're back")
     c.choice[3340] = nil
     See("nameplate1", nil)
+
+    ---------------------------------------------------------------- which worn set is remembered
+    local threat = NS.GearAudit.Config("Threat")
+    NS.GearBank:Equip({ key = "Threat", id = 2 }); sim:Advance(6)
+    c.back = "Tank"
+    threat.purpose, threat.school = "resistance", "frost"
+    Tile(); t.eq(c.back, "Tank", "not a resistance set, though no boss here asks for it")
+    threat.purpose = "threat"
+    c.choice[3344] = "Threat"
+    Tile(); t.eq(c.back, "Tank", "nor one chosen for a boss here")
+    c.choice[3344] = nil
+    Tile(); t.eq(c.back, "Threat", "any other: yes")
+    NS.GearBank:Equip({ key = "Tank", id = 1 }); sim:Advance(6)
+    Tile(); t.eq(c.back, "Tank", "and the next one worn")
 
     ---------------------------------------------------------------- Barrow Deeps, Onyxia, a dungeon
     place[2] = BARROW; sim:Fire("PLAYER_ENTERING_WORLD"); sim:Advance(1)
