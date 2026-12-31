@@ -530,6 +530,7 @@ NS:AddPage(area.key, {
 area.commandHelp = {
     "|cffffd160/bwk utilities avoid|r  " .. L["HELP_UTIL_AVOID"],
     "|cffffd160/bwk utilities tracker [reset]|r  " .. L["HELP_UTIL_TRACKER"],
+    "|cffffd160/bwk utilities bank|r  " .. L["HELP_UTIL_BANK"],
 }
 
 function area.command(args)
@@ -555,6 +556,8 @@ function area.command(args)
         else
             NS.MatsTracker:SetShown(not NS.char.gear.tracker.shown)
         end
+    elseif cmd == "bank" then
+        NS.GearBankPanel:Reopen()
     else
         for _, line in ipairs(area.commandHelp) do print("  " .. line) end
     end

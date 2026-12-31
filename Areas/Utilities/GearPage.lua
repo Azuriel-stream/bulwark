@@ -365,6 +365,18 @@ NS:AddPage("utilities", {
         page.modelNote:SetPoint("BOTTOM", 0, 6)
         page.modelNote:SetJustifyH("CENTER")
 
+        -- Gear sets in and out of the bank (GearBank.lua): under the doll, for the set shown
+        page.keep = Kit.Checkbox(parent, L["OPT_SET_IN_BANK"], L["OPT_SET_IN_BANK_DESC"], function(on)
+            NS.GearBank:SetKept(page.set.key, on)
+            page:refresh()
+        end)
+        page.keep:SetPoint("TOPLEFT", -2, y - 8 * SLOT_STEP - 4)
+        page.default = Kit.Checkbox(parent, L["OPT_SET_DEFAULT"], L["OPT_SET_DEFAULT_DESC"], function(on)
+            NS.GearBank:SetDefault(page.set.key, on)
+            page:refresh()
+        end)
+        page.default:SetPoint("TOPLEFT", -2, y - 8 * SLOT_STEP - 28)
+
         -- Set card: selector + purpose
         local set = Kit.Card(parent, L["CARD_GEAR_SET"])
         set:SetPoint("TOPLEFT", PANEL_X, y)
@@ -523,6 +535,10 @@ NS:AddPage("utilities", {
         page.setDrop:SetActive(#sets > 1)
         local c = Gear.Config(set.key)
         for key, b in pairs(page.purpose) do b:SetSelected(c.purpose == key) end
+        page.keep:SetShown(not set.current)
+        page.default:SetShown(not set.current)
+        page.keep:SetChecked(NS.GearBank:IsKept(set.key))
+        page.default:SetChecked(NS.GearBank:DefaultSet() == set.key)
         page.school:SetShown(c.purpose == "resistance")
         page.school:SetLabel(string.format(L["GEAR_SCHOOL"], L["SCHOOL_" .. c.school]))
 

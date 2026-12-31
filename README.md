@@ -47,6 +47,7 @@ marking keys again under Keybindings > AddOns > Bulwark.
 | `/bwk mark brief [preview\|status\|test]` | post the interrupt briefing for the pack in view; `preview` prints it only, `status` says why the tile is hidden, `test` shows the tile solo |
 | `/bwk utilities avoid` | print your attack table (same as the Avoidance page) |
 | `/bwk utilities tracker [reset]` | show or hide the enchant mats tracker; `reset` moves it back under the minimap |
+| `/bwk utilities bank` | show the gear set panel again while your bank is open |
 
 ## Alerts
 
@@ -264,6 +265,9 @@ these values, so the pages keep the last ones).
   item level 15-45), and so are class and faction. Enchants from raids that aren't open yet (Zul'Gurub, Naxxramas)
   aren't suggested. For enchants you can't buy (arcanums, shoulder mantles) the tooltip says so, with the quest or
   vendor, what to hand in and what it costs.
+- **Gear sets in the bank:** on the Gear page, tick "Keep this set in the bank" for a set you rarely need (fire resistance, for example).
+  At the bank a panel takes it out, stores it, or swaps it with another one. Pieces your other sets use stay with you, and missing
+  pieces are named. If you're wearing the set you store, Bulwark offers to change you into another one, your default set first.
 - **Enchant list:** the enchants you ticked and the mats they still need, have/need counted over bags and bank.
   An enchant drops off once it's on the item. For a quest reward such as an arcanum, the list shows what the quest
   takes instead. Things nobody can sell are marked "can't be bought" (hover for where to get them) and never go to
