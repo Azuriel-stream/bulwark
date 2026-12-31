@@ -45,6 +45,7 @@ local function Colorize(msg)
 end
 
 function Announcer:PrintLocal(msg)
+    msg = msg:gsub("%%[tf]", L["THE_TARGET"])   -- only the chat client can fill those in (MobText)
     NS:Print(Colorize(Utils.ReplaceRaidTokens(msg)))
 end
 
@@ -100,10 +101,39 @@ function Announcer:Send(msg, channel)
     end)
 end
 
-local function TargetText(name, icon)
-    name, icon = Utils.SafeString(name, ""), Utils.SafeString(icon, "")
-    if name == "" then return "" end
-    return icon ~= "" and (icon .. " " .. name) or name
+-- Whether the mob wears a raid icon: true / false, nil = can't tell. Which icon is secret, that there is one isn't.
+local function IsMarked(unit, rec)
+    if rec then return NS.Marking.Plates:IsMarked(rec.token) end
+    if unit ~= "target" then return nil end
+    local ok, shown = pcall(function()
+        return TargetFrame.TargetFrameContent.TargetFrameContentContextual.RaidTargetIcon:IsShown()
+    end)
+    if not ok or Utils.IsSecret(shown) or type(shown) ~= "boolean" then return nil end
+    return shown
+end
+
+-- How a message names a mob (user, 2026-12-31): its mark alone ("{rt8}"), or its name when it has no mark. Marks and
+-- names are secret in dungeons; Marking knows the ones it placed or learned (Learn.lua). When it doesn't know, "%t" /
+-- "%f": the chat client fills in the target's / focus's mark and name. nil = no enemy, or nothing to call it by.
+local FILL_IN = { target = "%t", focus = "%f" }
+function Announcer:MobText(unit)
+    if not UnitExists(unit) then return nil end
+    local okAttack, attackable = pcall(UnitCanAttack, "player", unit)
+    if okAttack and not Utils.IsSecret(attackable) and not attackable then return nil end
+
+    local MK = NS.Marking
+    local rec = MK and MK.isEnabled and MK.Plates:RecordFor(unit) or nil
+    local marked = IsMarked(unit, rec)
+    if marked ~= false then
+        for icon, wearer in pairs(rec and MK.Learn.MobsByIcon() or {}) do
+            if wearer == rec then return "{rt" .. icon .. "}" end
+        end
+        local icon = Utils.GetRaidTargetIndex(unit)
+        if icon then return "{rt" .. icon .. "}" end
+    end
+    local name = rec and MK.Learn.NameOf(rec) or Utils.GetSafeUnitName(unit, nil)
+    if name and not marked then return name end
+    return FILL_IN[unit] or name
 end
 
 -- Spell name as plain "[Name]", never a spell link: a ranked link corrupts the rest of a sent chat message on
@@ -118,8 +148,8 @@ local function PlayerName()
     return Utils.GetSafeUnitName("player", "Tank")
 end
 
--- ">> [Taunt] RESISTED on {rt8} Defias Pillager! << (Watch threat)"; in Raid Warning it names the tank.
-function Announcer:AbilityAlert(ability, failure, target, icon)
+-- ">> [Taunt] RESISTED on {rt8}! << (Watch threat)"; in Raid Warning it names the tank. mob: from MobText.
+function Announcer:AbilityAlert(ability, failure, mob)
     if not NS:IsAreaRunning("alerts") then return end
     ability = Utils.SafeString(ability, "Ability")
     local now = GetTime()
@@ -127,7 +157,7 @@ function Announcer:AbilityAlert(ability, failure, target, icon)
     lastAbility[ability] = now
 
     local channel = self:GetChannel()
-    local where = TargetText(target, icon)
+    local where = Utils.SafeString(mob, "")
     failure = Utils.SafeString(failure, "FAILED")
     local failText = L[failure]
     local spell = SpellText(ability)
@@ -143,13 +173,13 @@ function Announcer:AbilityAlert(ability, failure, target, icon)
 end
 
 -- Stunned / feared / incapacitated, throttled by the alert throttle.
-function Announcer:LossOfControlAlert(locType, target, icon)
+function Announcer:LossOfControlAlert(locType, mob)
     if not NS:IsAreaRunning("alerts") or not cfg().announceCC then return end
     local now = GetTime()
     if now - lastCC < (cfg().alertThrottle or 8) then return end
     lastCC = now
     local channel = self:GetChannel()
-    local where = TargetText(target, icon)
+    local where = Utils.SafeString(mob, "")
     local what = L[Utils.SafeString(locType, "STUNNED")]
     local msg
     if channel == "RAID_WARNING" then
@@ -161,13 +191,13 @@ function Announcer:LossOfControlAlert(locType, target, icon)
     self:Send(msg, channel)
 end
 
-function Announcer:DisarmAlert(target, icon)
+function Announcer:DisarmAlert(mob)
     if not NS:IsAreaRunning("alerts") or not cfg().announceDisarm then return end
     local now = GetTime()
     if now - lastDisarm < (cfg().alertThrottle or 8) then return end
     lastDisarm = now
     local channel = self:GetChannel()
-    local where = TargetText(target, icon)
+    local where = Utils.SafeString(mob, "")
     local msg
     if channel == "RAID_WARNING" then
         msg = where ~= "" and string.format(L["ALERT_DISARM_RW"], PlayerName(), where)
@@ -178,7 +208,7 @@ function Announcer:DisarmAlert(target, icon)
     self:Send(msg, channel)
 end
 
--- "[Bulwark] Careful! You are at 95% threat on Defias Pillager!"
+-- "[Bulwark] Careful! You are at 95% threat on {rt8}!" mob: from MobText.
 function Announcer:Whisper(recipient, percent, mob)
     recipient = Utils.SafeString(recipient, "")
     if recipient == "" then return end

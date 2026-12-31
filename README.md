@@ -52,6 +52,8 @@ marking keys again under Keybindings > AddOns > Bulwark.
 
 Tells your group when a taunt or threat ability fails (missed, dodged, parried, resisted, immune...), when you're
 stunned, feared, incapacitated or disarmed, and whispers players whose threat gets close to yours.
+A message calls the mob by its raid mark, or by its name when it has no mark. In dungeons this works best with Marking
+on and enemy nameplates shown. Boss fights: the game blocks addon chat, so nothing is announced.
 
 - **General:** quiet while threat is solid (non-taunt failures aren't announced while you're well ahead on
   threat or another tank holds the mob; taunts always are), test buttons.
@@ -60,7 +62,7 @@ stunned, feared, incapacitated or disarmed, and whispers players whose threat ge
   as a threat ability; Holy Strike.
 - **CC & Disarm:** what to announce, quiet while every fighting mob in view is held safely (by you with a solid lead,
   or by another tank; needs enemy nameplates), and the time between alerts.
-- **Threat whispers:** on/off, only while tanking, threshold, time between whispers.
+- **Threat whispers:** on/off, only while tanking, threshold, time between whispers. Other tanks are never whispered.
 - **Channel:** Auto (Raid Warning when you lead or assist a raid, else Raid or Party), Say, Party, Raid,
   Raid Warning. Solo, alerts are shown only to you.
 

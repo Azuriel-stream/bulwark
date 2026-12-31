@@ -25,7 +25,6 @@ local function Check()
     if group == "SOLO" then return end
     local prefix = group == "RAID" and "raid" or "party"
     local count = group == "RAID" and GetNumGroupMembers() or GetNumSubgroupMembers()
-    local mob = Utils.GetSafeUnitName("target", L["THE_TARGET"])
     local now = GetTime()
     for i = 1, count or 0 do
         local unit = prefix .. i
@@ -34,11 +33,12 @@ local function Check()
             -- Skip members tanking it themselves (co-tank taunt).
             if ok and (Utils.IsSecret(tanking) or not tanking) then
                 local pct = Utils.SafeNumber(percent) or Utils.SafeNumber(rawPercent)
-                if pct and pct >= c.threatWhisperThreshold then
+                -- Another tank may be high on threat on purpose (user, 2026-12-31).
+                if pct and pct >= c.threatWhisperThreshold and not NS.AlertsThreat.IsTank(unit) then
                     local name = Utils.GetSafeUnitName(unit, nil)
                     if name and now - (lastWhisper[name] or 0) >= c.whisperThrottle then
                         lastWhisper[name] = now
-                        NS.AlertsAnnouncer:Whisper(name, pct, mob)
+                        NS.AlertsAnnouncer:Whisper(name, pct, NS.AlertsAnnouncer:MobText("target"))
                     end
                 end
             end
@@ -79,5 +79,5 @@ end
 function ThreatMonitor:Simulate(name)
     local recipient = Utils.SafeString(name, nil) or Utils.GetSafeUnitName("player", "Player")
     NS:Print(L["TEST_WHISPER_TO"], recipient)
-    NS.AlertsAnnouncer:Whisper(recipient, 95, Utils.GetSafeUnitName("target", L["TEST_DUMMY"]))
+    NS.AlertsAnnouncer:Whisper(recipient, 95, NS.AlertsAnnouncer:MobText("target") or L["TEST_DUMMY"])
 end

@@ -72,12 +72,11 @@ local function Trigger(kind, isTest)
     if not isTest and QuietForThreat(kind) then return end
     active[kind] = true
     if NS.playerClass == "DRUID" and not InBearForm() then return end
-    local target = Utils.GetSafeUnitName("target", nil)
-    local icon = Utils.GetRaidTargetToken("target")
+    local mob = NS.AlertsAnnouncer:MobText("target")
     if kind == "DISARMED" then
-        NS.AlertsAnnouncer:DisarmAlert(target, icon)
+        NS.AlertsAnnouncer:DisarmAlert(mob)
     else
-        NS.AlertsAnnouncer:LossOfControlAlert(kind, target, icon)
+        NS.AlertsAnnouncer:LossOfControlAlert(kind, mob)
     end
 end
 

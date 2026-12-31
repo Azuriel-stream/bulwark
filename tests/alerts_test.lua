@@ -30,7 +30,7 @@ return function(sim, t)
     local lines = castAndAvoid(7386, "DODGE")
     t.eq(#lines, 1, "Sunder dodge announced")
     t.eq(lines[1].channel, "PARTY", "auto = party in a party")
-    t.ok(lines[1].msg:find("[Sunder Armor] DODGED on {rt8} Defias Pillager", 1, true), "message text: " .. lines[1].msg)
+    t.ok(lines[1].msg:find("[Sunder Armor] DODGED on {rt8}! <<", 1, true), "message text: " .. lines[1].msg)
     t.ok(not lines[1].msg:find("|H", 1, true), "no spell link (kb/gotchas.md#spell-link-chat)")
     t.eq(#castAndAvoid(7386, "WOUND"), 0, "a hit is not announced")
     t.eq(#castAndAvoid(78, "DODGE"), 0, "untracked spell not announced")
@@ -66,6 +66,16 @@ return function(sim, t)
     end)
     t.eq(#lines, 1, "immune announced")
     t.ok(lines[1].msg:find("IMMUNE"), "says IMMUNE")
+
+    -- Out of range / too close: never announced, and the cast is forgotten (a white hit dodged right after isn't it).
+    for _, err in ipairs({ "Out of range.", "Target too close" }) do
+        sim:Advance(2)
+        t.eq(#newChat(function()
+            sim:Fire("UNIT_SPELLCAST_SENT", "player", "Defias Pillager", "Cast-3", 355)
+            sim:Fire("UI_ERROR_MESSAGE", 51, err)
+        end), 0, "not announced: " .. err)
+        t.eq(#newChat(function() sim:Fire("UNIT_COMBAT", "target", "DODGE", "", 0, 1) end), 0, "cast forgotten: " .. err)
+    end
     sim:LeaveCombat()
 
     -- Loss of control through the LOC event: payload is (unit, index) [docs].

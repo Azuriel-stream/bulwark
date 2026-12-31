@@ -246,14 +246,16 @@ local function IconFromFrame(unit)
     return nil
 end
 
--- Icons the player set (SetRaidTarget hook), by name and GUID: readable even when the API is secret.
+-- Icons the player set (SetRaidTarget hook), by GUID: readable even when the API is secret. Not by name: every mob of
+-- that name would seem to wear the icon. An icon sits on one unit, so setting it takes it off the last one.
 local markedByPlayer = {}
 local function OnSetRaidTarget(unit, index)
     if not unit or Utils.SafeNumber(index) == nil then return end
-    local name = Utils.SafeString(UnitName(unit), nil)
     local guid = Utils.SafeString(UnitGUID(unit), nil)
     local value = (index >= 1 and index <= 8) and index or nil
-    if name then markedByPlayer[name] = value end
+    for other, icon in pairs(markedByPlayer) do
+        if icon == value then markedByPlayer[other] = nil end
+    end
     if guid then markedByPlayer[guid] = value end
 end
 if hooksecurefunc and SetRaidTarget then
@@ -265,22 +267,10 @@ function Utils.GetRaidTargetIndex(unit)
     if not unit then return nil end
     local guid = Utils.SafeString(UnitGUID(unit), nil)
     if guid and markedByPlayer[guid] then return markedByPlayer[guid] end
-    local name = Utils.SafeString(UnitName(unit), nil)
-    if name and markedByPlayer[name] then return markedByPlayer[name] end
     local fromFrame = IconFromFrame(unit)
     if fromFrame then return fromFrame end
     local ok, index = pcall(GetRaidTargetIndex, unit)
     index = ok and Utils.SafeNumber(index) or nil
     if index and index >= 1 and index <= 8 then return index end
     return nil
-end
-
--- "{rtN}" for the unit's icon, falling back to target, mouseover and focus; "" when none.
-function Utils.GetRaidTargetToken(unit)
-    local index = Utils.GetRaidTargetIndex(unit)
-    for _, other in ipairs({ "target", "mouseover", "focus" }) do
-        if index then break end
-        if other ~= unit then index = Utils.GetRaidTargetIndex(other) end
-    end
-    return index and ("{rt" .. index .. "}") or ""
 end

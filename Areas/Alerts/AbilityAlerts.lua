@@ -4,12 +4,12 @@ local L, Utils, Spells = NS.L, NS.Utils, NS.AlertSpells
 -- Failed taunts and threat abilities (from TankAlertForever Modules/AbilityAlerts.lua).
 -- Forever: the combat log is forbidden (kb/gotchas.md#cleu). Instead: UNIT_SPELLCAST_SENT remembers the cast,
 -- then UNIT_COMBAT on target/focus/mouseover within 1.5 s says whether it missed/dodged/parried..., and
--- UI_ERROR_MESSAGE catches immune / out of range / interrupted.
+-- UI_ERROR_MESSAGE catches immune / interrupted. Out of range is not announced (user, 2026-12-31).
 local AbilityAlerts = NS:RegisterModule("AbilityAlerts", "alerts")
 local frame = CreateFrame("Frame", "Bulwark_AbilityAlertsFrame")
 
 local CAST_WINDOW = 1.5
-local cast = nil   -- { ability, isTaunt, target, icon, time }
+local cast = nil   -- { ability, isTaunt, noMelee, mob, switched, time }
 
 -- Paladin seals (tauntWithSeal): which seal the player cast last and when it runs out. Auras are secret in combat
 -- (kb/restrictions.md), so the seal is tracked from the player's own casts; out of combat the aura check also works
@@ -22,6 +22,7 @@ local MISS_TYPES = {
     MISS = "MISSED", DODGE = "DODGED", PARRY = "PARRIED", BLOCK = "BLOCKED", RESIST = "RESISTED",
     IMMUNE = "IMMUNE", DEFLECT = "DEFLECTED", REFLECT = "REFLECTED", EVADE = "EVADED",
 }
+local MELEE_ONLY = { DODGE = true, PARRY = true, BLOCK = true }
 
 local function cfg() return NS.db.alerts end
 
@@ -79,24 +80,26 @@ local function OnSpellcastSucceeded(unit, _, spellID)
     end
 end
 
-local function OnSpellcastSent(unit, target, _, spellID)
+-- A failure without a mark or name tells the group nothing: only a taunt still goes out then.
+local function Announce(failure, mob)
+    if mob or cast.isTaunt then
+        NS.AlertsAnnouncer:AbilityAlert(cast.ability, failure, mob)
+    else
+        NS:Debug(L["DEBUG_NO_MOB"], cast.ability, failure)
+    end
+end
+
+local function OnSpellcastSent(unit, _, _, spellID)
     if unit ~= "player" then return end
     spellID = Utils.SafeNumber(spellID)
     local spellName = SpellName(spellID)
     local ability = Spells.Find(NS.playerClass, spellID, spellName)
     if not ability or not AbilityAlerts.IsTracked(NS.playerClass, ability) then return end
 
-    -- The target name from the event, else the target's name; drop realm suffixes.
-    local name = Utils.SafeString(target, nil)
-    if not name or name == "" or name == spellName or name:lower() == "target" then
-        name = Utils.GetSafeUnitName("target", nil)
-    end
-    if name then name = name:match("^([^-]+)") or name end
-
-    local icon = Utils.GetRaidTargetToken("target")
     local data = Spells.Get(NS.playerClass, ability)
     local isTaunt = data.isTaunt == true or (data.tauntWithSeal ~= nil and AbilityAlerts.SealActive(data.tauntWithSeal))
-    cast = { ability = ability, isTaunt = isTaunt, target = name, icon = icon, time = GetTime() }
+    cast = { ability = ability, isTaunt = isTaunt, noMelee = data.noMelee, mob = NS.AlertsAnnouncer:MobText("target"),
+        time = GetTime() }
 end
 
 local function Expired()
@@ -107,17 +110,20 @@ end
 local function OnUnitCombat(unit, action)
     if unit ~= "target" and unit ~= "focus" and unit ~= "mouseover" then return end
     if Expired() then return end
+    if unit ~= "target" then   -- the target under the mouse (or in focus) reports under both names
+        local ok, same = pcall(UnitIsUnit, unit, "target")
+        if ok and not Utils.IsSecret(same) and same then unit = "target" end
+    end
+    if unit == "target" and cast.switched then return end   -- another mob than the one the ability went to
     action = Utils.SafeString(action, "")
     if action == "WOUND" or action == "DAMAGE" then   -- it hit
         cast = nil
         return
     end
     local failure = MISS_TYPES[action]
-    if not failure then return end
+    if not failure or (cast.noMelee and MELEE_ONLY[action]) then return end
     if not QuietForThreat(unit, failure) then
-        local target = cast.target or Utils.GetSafeUnitName(unit, nil) or Utils.GetSafeUnitName("target", L["TARGET"])
-        local icon = Utils.GetRaidTargetIndex(unit) and Utils.GetRaidTargetToken(unit) or cast.icon
-        NS.AlertsAnnouncer:AbilityAlert(cast.ability, failure, target, icon)
+        Announce(failure, NS.AlertsAnnouncer:MobText(unit))
     end
     cast = nil
 end
@@ -130,14 +136,20 @@ local function OnUIError(errorType, message)
     if lower:find("immune") then
         failure = "IMMUNE"
     elseif lower:find("too close") or lower:find("out of range") then
-        failure = "OUT_OF_RANGE"
+        cast = nil   -- never left: forget it, or the next dodged white hit would be announced as this ability
+        return
     elseif lower:find("interrupted") then
         failure = "INTERRUPTED"
     end
     if not failure then return end
     if not QuietForThreat("target", failure) then
-        local icon = cast.icon ~= "" and cast.icon or Utils.GetRaidTargetToken("target")
-        NS.AlertsAnnouncer:AbilityAlert(cast.ability, failure, cast.target, icon)
+        local mob = cast.mob
+        if not cast.switched then
+            mob = NS.AlertsAnnouncer:MobText("target")
+        elseif mob == "%t" then
+            mob = nil   -- would name the new target
+        end
+        Announce(failure, mob)
     end
     cast = nil
 end
@@ -151,6 +163,8 @@ local function OnEvent(_, event, ...)
         OnUnitCombat(...)
     elseif event == "UI_ERROR_MESSAGE" then
         OnUIError(...)
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        if cast then cast.switched = true end
     end
 end
 
@@ -159,6 +173,7 @@ function AbilityAlerts:OnEnable()
     if NS.playerClass == "PALADIN" then frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player") end
     frame:RegisterEvent("UNIT_COMBAT")
     frame:RegisterEvent("UI_ERROR_MESSAGE")
+    frame:RegisterEvent("PLAYER_TARGET_CHANGED")
     frame:SetScript("OnEvent", OnEvent)
 end
 
@@ -172,7 +187,5 @@ end
 function AbilityAlerts:Simulate()
     local order = Spells.Order[NS.playerClass]
     local ability = order and order[1] or "Taunt"
-    local target = Utils.GetSafeUnitName("target", L["TEST_DUMMY"])
-    local icon = Utils.GetRaidTargetToken("target")
-    NS.AlertsAnnouncer:AbilityAlert(ability, "RESISTED", target, icon ~= "" and icon or "{rt8}")
+    NS.AlertsAnnouncer:AbilityAlert(ability, "RESISTED", NS.AlertsAnnouncer:MobText("target") or "{rt8}")
 end

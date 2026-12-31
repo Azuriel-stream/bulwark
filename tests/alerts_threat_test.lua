@@ -21,12 +21,12 @@ return function(_, t)
     end
     local function press() return chat(function() sim:Fire("UI_ERROR_MESSAGE", 51, "Can't do that while stunned") end) end
     local n = 0
-    local function avoid(spellID)
+    local function avoid(spellID, action)
         n = n + 1
         sim:Advance(2)
         return chat(function()
             sim:Fire("UNIT_SPELLCAST_SENT", "player", "Defias Pillager", "Cast-" .. n, spellID)
-            sim:Fire("UNIT_COMBAT", "target", "DODGE", "", 0, 1)
+            sim:Fire("UNIT_COMBAT", "target", action or "DODGE", "", 0, 1)
         end)
     end
 
@@ -94,7 +94,7 @@ return function(_, t)
     t.eq(avoid(7386), 1, "on a warrior who isn't known as a tank: announced")
     U.party2.role = "TANK"
     t.eq(avoid(7386), 0, "tank role: quiet")
-    t.eq(avoid(355), 1, "a taunt is always announced")
+    t.eq(avoid(355, "RESIST"), 1, "a taunt is always announced")
     U.party2.threatOn.target = 2
     t.eq(avoid(7386), 0, "tanking, but not the highest threat: quiet")
     U.party2.threatOn.target = 1
@@ -115,6 +115,30 @@ return function(_, t)
     U.party2.assignment = nil
     NS.Marking.Team:Rows()[1].role, NS.Marking.Team:Rows()[1].player = "TANK", "Second Shield"
     t.ok(Threat.IsTank("party2") and not Threat.IsTank("party1"), "tank row in Marking's team")
+
+    -- Threat whispers: never to another tank, however it's known; the healer still gets one.
+    U.player.threat = { true, 3, 100, 100, 10000 }
+    U.party2.threat = { false, 1, 95, 95, 9500 }
+    local function whispered()
+        local from, names = #sim.chat, {}
+        sim:Fire("PLAYER_REGEN_DISABLED")   -- a new fight: resets the time between whispers
+        sim:Advance(1.1)
+        for i = from + 1, #sim.chat do
+            if sim.chat[i].channel == "WHISPER" and sim.chat[i].msg:find("Careful") then
+                names[#names + 1] = sim.chat[i].target
+            end
+        end
+        table.sort(names)
+        return table.concat(names, ", ")
+    end
+    t.eq(whispered(), "Lumen Brightwater", "tank row: not whispered")
+    NS.Marking.Team:Rows()[1].player = nil
+    t.eq(whispered(), "Lumen Brightwater, Second Shield", "damage dealer: whispered")
+    U.party2.role = "TANK"
+    t.eq(whispered(), "Lumen Brightwater", "tank role: not whispered")
+    U.party2.role, U.party2.assignment = "DAMAGER", "MAINTANK"
+    t.eq(whispered(), "Lumen Brightwater", "main tank: not whispered")
+    U.party2.assignment, U.party2.threat, U.player.threat = nil, nil, nil
     sim:LeaveCombat()
 
     -- 10. Page and status.

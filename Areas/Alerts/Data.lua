@@ -1,6 +1,7 @@
 local ADDON_NAME, NS = ...
 
 -- Tracked tank abilities per class. Keyed by display name; detection matches the spell ID first, then the name.
+-- noMelee: no weapon swing, so it's never dodged, parried or blocked: such a miss was another attack's.
 -- isTaunt: always announced, even while threat is solid. tauntWithSeal: a taunt only while that seal is up
 -- (AbilityAlerts tracks the seal), otherwise a normal threat ability.
 -- Only abilities that exist on Forever (user, 2026-11-13). IDs checked with tools/gamedata.ps1, build 70938:
@@ -12,14 +13,14 @@ NS.AlertSpells = Spells
 
 Spells.Abilities = {
     WARRIOR = {
-        ["Taunt"]        = { spellIDs = { 355 }, isTaunt = true },
+        ["Taunt"]        = { spellIDs = { 355 }, isTaunt = true, noMelee = true },
         ["Mocking Blow"] = { spellIDs = { 694, 7400, 7402, 20559, 20560, 25266 }, isTaunt = true },
         ["Sunder Armor"] = { spellIDs = { 7386, 7405, 8380, 11596, 11597, 25225 } },
         ["Revenge"]      = { spellIDs = { 6572, 6574, 7379, 11600, 11601, 25288 } },
         ["Shield Slam"]  = { spellIDs = { 23922, 23923, 23924, 23925, 25258 } },
     },
     DRUID = {
-        ["Growl"] = { spellIDs = { 6795 }, isTaunt = true },
+        ["Growl"] = { spellIDs = { 6795 }, isTaunt = true, noMelee = true },
     },
     PALADIN = {
         -- Forever's Paladin taunt: Judgement while Seal of Fury is up (Judgement of Fury, taunt effect 20232).
