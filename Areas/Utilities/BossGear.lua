@@ -286,6 +286,9 @@ local function Wear(enc, set, sample)
     if bags == 0 and not sample then return nil end
     local detail = string.format(L["BG_TILE_WEAR"], enc.name, L["SCHOOL_" .. enc.school], enc.share, set.name)
     if away > 0 then detail = detail .. " " .. string.format(L["BG_TILE_AWAY"], away) end
+    local c = NS.char.gear.sets[set.key]
+    local effect = bags > 0 and IsResistance(set.key) and c.school == enc.school and NS.GearAdvice.Effect(set, enc.school, true)
+    if effect then detail = detail .. " " .. effect .. "." end
     return { kind = "wear", set = set, icon = set.icon, detail = detail }
 end
 

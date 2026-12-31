@@ -15,6 +15,7 @@ local GOOD = { 0.30, 0.85, 0.45, 1 }
 local SLOT_SIZE, SLOT_STEP = 34, 37
 local DOLL_W = 250
 local PANEL_X = 266
+local ADVICE_EFFECT_Y = -200           -- lowest place for the line below them (the card is 220 high)
 local ADVICE_ROWS = 2                  -- better pieces for a resistance set (GearAdvice.lua), in the summary's place
 
 local SLOT_NAMES = {
@@ -463,6 +464,7 @@ NS:AddPage("utilities", {
         advice:Hide()
         page.advice, page.adviceRows = advice, {}
         for i = 1, ADVICE_ROWS do page.adviceRows[i] = NS.GearAdvice.BuildRow(advice, 344) end
+        page.adviceEffect = Kit.Text(advice, 11, C.muted)
         page.adviceMore = Kit.Text(advice, 11, C.muted)
         page.adviceMore:SetPoint("TOPRIGHT", -14, -14)
 
@@ -599,10 +601,15 @@ NS:AddPage("utilities", {
         end
         page.listCount:SetText(string.format(L["PICK_LIST_COUNT"], Gear.OpenPicks()))
 
+        -- What the set's resistance does, in the summary or below the better pieces (left out when they need the space)
+        local effect = c.purpose == "resistance" and NS.GearAdvice.Effect(set, c.school) or ""
+        page.adviceEffect:SetText(top >= ADVICE_EFFECT_Y and effect or "")
+        page.adviceEffect:SetPoint("TOPLEFT", 14, top)
+
         -- Resistance line (worn sets only: UnitResistance reads what is worn)
         page.resist:SetText("")
         if c.purpose == "resistance" and set.worn then
-            local ok, _, total = pcall(UnitResistance, "player", Gear.SCHOOL_INDEX[c.school])   -- base, total, ...
+            local ok, _, _, total = pcall(UnitResistance, "player", Gear.SCHOOL_INDEX[c.school])   -- the character sheet's number
             if ok and type(total) == "number" then
                 page.resist:SetText(string.format(L["GEAR_RESIST"], L["SCHOOL_" .. c.school], total))
             end
@@ -612,7 +619,10 @@ NS:AddPage("utilities", {
         local mob = (snap and snap.level or UnitLevel("player") or 60) + opts.offset
         page.explain:SetText(string.format(L["GEAR_EXPLAIN_" .. c.purpose], mob))
         page.goal1:SetText(""); page.goal2:SetText("")
-        if not snap then
+        if c.purpose == "resistance" then
+            page.goal1:SetText(effect)
+            Kit.SetTextColor(page.goal1, C.text)
+        elseif not snap then
             page.goal1:SetText(L["AV_NO_DATA"])
             Kit.SetTextColor(page.goal1, C.muted)
         elseif c.purpose == "avoidance" then

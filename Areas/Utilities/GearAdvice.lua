@@ -62,6 +62,54 @@ local function Resistance(stats, school)
     return (stats["RESISTANCE" .. Gear.SCHOOL_INDEX[school] .. "_NAME"] or 0) + (stats[ALL_SCHOOLS] or 0)
 end
 
+-- An item's resistance with its enchant; nil while the client hasn't loaded the item.
+local function PieceResistance(link, school)
+    if not link then return 0 end
+    local stats = Stats(link)
+    return stats and Resistance(stats, school) + (Enchants.Stats(Enchants.FromLink(link))[school] or 0) or nil
+end
+
+-- The resistance you have with a set on: what you have now (buffs and racials too), minus the pieces that come off, plus the
+-- set's. withYou = only pieces in the bags count, a slot whose piece is elsewhere keeps what is worn (the Boss gear tile).
+-- nil = a piece can't be read (never seen, or not loaded yet).
+function Advice.SetResistance(set, school, withYou)
+    local ok, _, _, now = pcall(UnitResistance, "player", Gear.SCHOOL_INDEX[school])        -- the character sheet's number
+    if not ok or NS.Utils.IsSecret(now) or type(now) ~= "number" then now = nil end
+    if now and set.worn then return now end
+    local worn, after = 0, 0
+    local items = Gear.Items(set)
+    local ignored = not set.current and Call(C_EquipmentSet.GetIgnoredSlots, set.id) or {}
+    local seen = Gear.Config(set.key).links or {}
+    for slot = 1, 19 do
+        local link = Call(GetInventoryItemLink, "player", slot)
+        local has = PieceResistance(link, school)
+        local item, gets = items[slot], has
+        if item and item.where ~= "worn" and (not withYou or item.where == "bags") then
+            local piece = LinkID(item.link) == item.itemID and item.link or seen[item.itemID]
+            -- "missing" while the bank is closed: it may well be in there
+            gets = item.where == "missing" and Bank.open and 0 or piece and PieceResistance(piece, school)
+        elseif item and item.where == "worn" then
+            gets = PieceResistance(item.link, school)           -- a ring may sit in the other slot
+        elseif not item and ignored[slot] ~= true then
+            gets = 0                                            -- saved as empty: comes off
+        end
+        if not (has and gets) then return nil end
+        worn, after = worn + has, after + gets
+    end
+    return (now or worn) - worn + after
+end
+
+-- "47 Fire: about 11% less fire damage from a raid boss". The character sheet's formula (PaperDollFrameStats.lua), measured on
+-- real hits 2026-12-31 (kb/tanks/README.md "School resistance"); raid bosses count as level 63.
+local BOSS_LEVEL, MAX_REDUCTION = 63, 0.75
+function Advice.Effect(set, school, withYou)
+    local resist = Advice.SetResistance(set, school, withYou)
+    if not resist then return nil end
+    local less = math.min(MAX_REDUCTION, math.max(0, MAX_REDUCTION * resist / (BOSS_LEVEL * 5)))
+    local name = L["SCHOOL_" .. school]
+    return string.format(L["RESIST_EFFECT"], resist, name, math.floor(less * 100 + 0.5), name:lower())
+end
+
 local function EquipLoc(link)
     local ok, _, _, _, equipLoc = pcall(C_Item.GetItemInfoInstant, link)
     return ok and equipLoc or nil

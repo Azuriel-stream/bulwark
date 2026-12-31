@@ -67,6 +67,26 @@ return function(_, t)
     t.eq(Tile(), "wear Green", "Bandalar: Nature")
     local r = BG:Reminder()
     t.ok(r.detail:find("Bandalar: Nature is about 40%", 1, true) and r.detail:find("Green", 1, true), "says why: " .. r.detail)
+    -- What the set does: only what is with you, only for the boss's school
+    sim.itemStats[31] = { RESISTANCE3_NAME = 60 }; sim.itemStats[32] = { RESISTANCE3_NAME = 40, RESISTANCE6_NAME = 90 }
+    sim.itemStats[12] = { RESISTANCE3_NAME = 10 }
+    env.UnitResistance = function() return 15, 15, 15, 0 end        -- 10 from the worn chest, 5 from a buff
+    local function Detail() return BG:Reminder().detail end
+    t.ok(Detail():find("Green. 105 Nature: about 25% less nature damage from a raid boss.", 1, true), "what it does: " .. Detail())
+    local chest = m.sets[3].slots[5]
+    local _, _, at = m.Where(chest); m.bags[0][at] = nil; m.Put(chest, 6)
+    t.ok(Detail():find(" 75 Nature: about 18% less", 1, true), "the chest is in the bank: the worn one stays on: " .. Detail())
+    m.bags[6] = { size = m.bags[6].size }; m.Put(chest, 0)
+    for i = 1, 2 do m.Put(m.sets[5].slots[i == 1 and 1 or 5], 6) end
+    c.choice[3337] = "Purple"
+    t.ok(not Detail():find("raid boss", 1, true), "a set for another school: nothing about it")
+    c.choice[3337] = "Threat"
+    NS.GearAudit.Config("Threat").school = "nature"
+    t.ok(not Detail():find("raid boss", 1, true), "nor for a set that isn't for resistance")
+    NS.GearAudit.Config("Threat").school = "fire"
+    c.choice[3337] = nil
+    sim.itemStats[31], sim.itemStats[32], sim.itemStats[12], env.UnitResistance = nil, nil, nil, nil
+
     See("nameplate1", nil)
     t.eq(Tile(), "-", "out of view")
     See("target", 7581813)
@@ -383,6 +403,18 @@ return function(_, t)
     c.back = nil
     sim:Slash("/bwk utilities boss test")
     t.eq(Tile(), "wear Red", "the first boss with a set")
+    t.ok(BG:Reminder().detail:find(" 0 Fire: about 0% less", 1, true), "with what it does")
+    local red = m.sets[id].slots
+    for _, x in pairs(red) do local _, bag, at = m.Where(x); m.bags[bag][at] = nil end
+    m.Put(red[1], 6); m.Put(red[5], 6)
+    local choice = c.choice
+    c.choice = {}
+    for key, g in pairs(NS.char.gear.sets) do if key ~= "Red" then g.was, g.purpose = g.purpose, "threat" end end
+    t.eq(Tile(), "wear Red", "all of it in the bank: test mode still shows it")
+    t.ok(not BG:Reminder().detail:find("raid boss", 1, true), "but nothing about a set you don't have with you")
+    for key, g in pairs(NS.char.gear.sets) do if key ~= "Red" then g.purpose, g.was = g.was, nil end end
+    c.choice = choice
+    m.bags[6] = { size = m.bags[6].size }; m.Put(red[1], 0); m.Put(red[5], 0)
     BG:Click(BG:Reminder()); sim:Advance(6)
     t.eq(Tile(), "back Tank", "then the way back")
     BG:Click(BG:Reminder()); sim:Advance(6)

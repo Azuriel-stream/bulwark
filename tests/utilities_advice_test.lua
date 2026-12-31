@@ -243,4 +243,75 @@ return function(sim, t)
     t.ok(page.advice:IsShown(), "and back at once")
     page.adviceRows[1].no:Click(); sim:Advance(1)
     t.ok(not page.advice:IsShown() and page.summary:IsShown(), "answered: the summary is back")
+
+    ---------------------------------------------------------------- what a set's resistance does
+    local fresh = t.fresh()
+    local env2 = fresh.env
+    local NS2 = env2.Bulwark
+    local A2, G2 = NS2.GearAdvice, NS2.GearAudit
+    local f = H.Install(fresh, { bags = 12, bank = 16 })
+    local function piece(id, stats, enchant)
+        local x = f.Item(id, "Item " .. id)
+        if enchant then x.link = x.link:gsub("item:" .. id .. ":", "item:" .. id .. ":" .. enchant) end
+        fresh.itemStats[id] = stats
+        return x
+    end
+    local wHead, wRing, wNeck = piece(1, { RESISTANCE2_NAME = 7 }), piece(2, { RESISTANCE2_NAME = 4 }), piece(3, { RESISTANCE2_NAME = 9 })
+    local wBack = piece(4, { RESISTANCE2_NAME = 2 })
+    local sHead, sBack = piece(5, { RESISTANCE2_NAME = 30, RESISTANCE5_NAME = 6 }), piece(6, { ITEM_MOD_SPELL_RESISTANCE_ALL_SCHOOLS_SHORT = 8 }, 2619)
+    f.Wear(wHead, 1); f.Wear(wNeck, 2); f.Wear(wRing, 11); f.Wear(wBack, 15)
+    f.Put(sHead, 0); f.Put(sBack, 0)
+    f.Set(1, "Fire", { [1] = sHead, [11] = wRing, [15] = sBack })
+    f.sets[1].ignored = { [2] = true }
+    env2.C_EquipmentSet.GetIgnoredSlots = function() local o = {} for i = 1, 19 do o[i] = f.sets[1].ignored[i] == true end return o end
+    local now = 7 + 4 + 9 + 2 + 20
+    env2.UnitResistance = function(_, i) if i == 2 then return now, now - 1, now, 0 end return 0, 0, 0, 0 end
+    local function Set2() for _, s in ipairs(G2.Sets()) do if s.key == "Fire" then return s end end end
+    -- 20 from buffs, 9 neck (left alone), 4 ring, 30 helm, 8 + 15 cloak with enchant 2619
+    t.eq(A2.SetResistance(Set2(), "fire"), 86, "buffs, kept slot, both pieces, all resistances, enchant")
+    t.eq(A2.SetResistance(Set2(), "shadow"), 14, "a piece with two schools counts for both")
+    t.eq(A2.Effect(Set2(), "fire"), "86 Fire: about 20% less fire damage from a raid boss", "in words")
+    f.sets[1].ignored = {}
+    t.eq(A2.SetResistance(Set2(), "fire"), 77, "a slot saved as empty: that piece comes off")
+    local secret = env2.UnitResistance
+    env2.UnitResistance = function() error("no") end
+    t.eq(A2.SetResistance(Set2(), "fire"), 57, "own resistance can't be read: the gear alone")
+    env2.UnitResistance = function() return 900, 900, 900, 0 end
+    f.Wear(sHead, 1); f.Wear(nil, 2); f.Wear(sBack, 15); f.bags[0] = { size = 12 }
+    t.eq(A2.SetResistance(Set2(), "fire"), 900, "worn: the character sheet's number")
+    t.eq(A2.Effect(Set2(), "fire"), "900 Fire: about 75% less fire damage from a raid boss", "never more than 75%")
+    local cached = env2.C_Item.IsItemDataCachedByID
+    env2.C_Item.IsItemDataCachedByID = function() return false end
+    t.eq(A2.SetResistance(Set2(), "fire"), 900, "worn: no need to know the items")
+    env2.C_Item.IsItemDataCachedByID = cached
+    env2.UnitResistance = function() return -20, -20, -20, 0 end
+    t.eq(A2.Effect(Set2(), "fire"), "-20 Fire: about 0% less fire damage from a raid boss", "nor less than 0%")
+    env2.UnitResistance = secret
+    -- In the closed bank: known from the last visit only
+    now = 0
+    f.Wear(nil, 1); f.Wear(nil, 15); f.Wear(nil, 11); f.Put(sHead, 6); f.Put(sBack, 6); f.Put(wRing, 0)
+    G2.Config("Fire").links = nil
+    t.eq(A2.SetResistance(Set2(), "fire"), nil, "never seen: no guess")
+    G2.Config("Fire").links = { [5] = sHead.link, [6] = sBack.link }
+    t.eq(A2.SetResistance(Set2(), "fire"), 57, "as last seen")
+    t.eq(A2.SetResistance(Set2(), "fire", true), 4, "with you: only the ring")
+    f.bags[6] = { size = 16 }; f.Open(); fresh:Advance(1)
+    t.eq(A2.SetResistance(Set2(), "fire"), 4, "gone for good: nothing for those")
+    f.Put(sHead, 0); f.Put(sBack, 0)
+    -- The page: in the summary, and below better pieces
+    G2.Config("Fire").purpose = "resistance"
+    fresh:Fire("BAG_UPDATE_DELAYED"); fresh:Advance(2)
+    NS2.Window:Open("utilities", "gear")
+    local p2
+    for _, p in ipairs(NS2:GetArea("utilities").pages) do if p.key == "gear" then p2 = p end end
+    p2.selected = "Fire"; p2:refresh()
+    t.ok(p2.summary:IsShown(), "no better piece")
+    t.eq(p2.goal1:GetText(), "57 Fire: about 14% less fire damage from a raid boss", "on the page, set not worn")
+    local better = piece(7, { RESISTANCE2_NAME = 50 })
+    fresh.itemInfo[7] = { equipLoc = "INVTYPE_HEAD", classID = 4, subClassID = 4 }
+    f.Put(better, 0); fresh:Fire("BAG_UPDATE_DELAYED"); fresh:Advance(3); p2:refresh()
+    t.ok(p2.advice:IsShown(), "a better helm")
+    t.eq(p2.adviceEffect:GetText(), "57 Fire: about 14% less fire damage from a raid boss", "the line is there too")
+    p2.purpose.threat:Click(); fresh:Advance(1)
+    t.ok(not p2.goal1:GetText():find("raid boss", 1, true), "only for resistance sets")
 end
