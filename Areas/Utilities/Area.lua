@@ -532,6 +532,7 @@ area.commandHelp = {
     "|cffffd160/bwk utilities tracker [reset]|r  " .. L["HELP_UTIL_TRACKER"],
     "|cffffd160/bwk utilities bank|r  " .. L["HELP_UTIL_BANK"],
     "|cffffd160/bwk utilities prepare|r  " .. L["HELP_UTIL_PREPARE"],
+    "|cffffd160/bwk utilities boss [test]|r  " .. L["HELP_UTIL_BOSS"],
 }
 
 function area.command(args)
@@ -561,6 +562,8 @@ function area.command(args)
         NS.GearBankPanel:Reopen()
     elseif cmd == "prepare" then
         NS.Window:Open("utilities", "prepare")
+    elseif cmd == "boss" then
+        if (args:match("^%S+%s+(%S+)") or ""):lower() == "test" then NS.BossGear:ToggleTest() else NS.BossGear:Report() end
     else
         for _, line in ipairs(area.commandHelp) do print("  " .. line) end
     end

@@ -124,54 +124,58 @@ end
 -- rec.model stays nil: no body names, no pack recognition; learned names and the power type still work.
 -- =========================================================================
 local modelScene
-local actors = {}      -- [token] = actor (one per nameplate token, reused)
+local actors = {}      -- [key] = actor (one per nameplate token, reused; BossGear.lua has its own)
 local requestSeq = 0
 
-local function ActorFor(token)
+local function ActorFor(key)
     if not modelScene then
         modelScene = CreateFrame("ModelScene", "BWK_ModelScene", UIParent)
         modelScene:SetSize(4, 4)
         modelScene:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
         modelScene:SetAlpha(0.01)   -- effectively invisible; a hidden scene might not load models
     end
-    if not actors[token] then
+    if not actors[key] then
         local ok, actor = pcall(modelScene.CreateActor, modelScene, nil, "ModelSceneActorTemplate")
         if not ok or not actor then return nil end
-        actors[token] = actor
+        actors[key] = actor
     end
-    return actors[token]
+    return actors[key]
 end
 
 local function ApplyModel(token, rec, fileID)
     if Plates.records[token] ~= rec then return end            -- plate gone or reused meanwhile
-    if Utils.IsSecret(fileID) or type(fileID) ~= "number" or fileID <= 0 then return end
-    fileID = Rules.Body(fileID)
     if rec.model == fileID then return end
     rec.model = fileID
     Plates.Identify(rec)
     Changed()
 end
 
-function Plates:LoadModel(token, rec)
-    local actor = ActorFor(token)
+-- Reads a unit's body: onBody(HD model file) once it has loaded, never if it can't be read. key = whose request this is: a new
+-- one with the same key replaces the old.
+function Plates.ReadBody(key, token, onBody)
+    local actor = ActorFor(key)
     if not actor then return end
     requestSeq = requestSeq + 1
-    local request = requestSeq
+    local request, done = requestSeq, false
+    local function Read(a)
+        local ok, fileID = pcall(a.GetModelFileID, a)
+        if not ok or Utils.IsSecret(fileID) or type(fileID) ~= "number" or fileID <= 0 then return end
+        done = true
+        onBody(Rules.Body(fileID))
+    end
     actor.tmfRequest = request
     pcall(actor.ClearModel, actor)   -- never read a previous mob's model
     pcall(actor.SetOnModelLoadedCallback, actor, function(a)
-        if a.tmfRequest == request then
-            local ok, fileID = pcall(a.GetModelFileID, a)
-            if ok then ApplyModel(token, rec, fileID) end
-        end
+        if a.tmfRequest == request then Read(a) end
     end)
     if not pcall(actor.SetModelByUnitCreatureDisplayID, actor, token) then return end
     C_Timer.After(1.5, function()   -- in case the loaded callback doesn't fire
-        if actor.tmfRequest == request and not rec.model then
-            local ok, fileID = pcall(actor.GetModelFileID, actor)
-            if ok then ApplyModel(token, rec, fileID) end
-        end
+        if actor.tmfRequest == request and not done then Read(actor) end
     end)
+end
+
+function Plates:LoadModel(token, rec)
+    Plates.ReadBody(token, token, function(fileID) ApplyModel(token, rec, fileID) end)
 end
 
 -- The plate record of a unit (mouseover/target), so learning uses the loaded model. nil if it has no plate.

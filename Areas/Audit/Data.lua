@@ -224,6 +224,7 @@ D.ICONS = {
     NO_SHIELD = "Interface\\Icons\\INV_Shield_06",
     DURABILITY = "Interface\\Icons\\Trade_BlackSmithing",
     PREPARE = "Interface\\Icons\\INV_Misc_Note_01",
+    BOSS_SET = "Interface\\Icons\\INV_Chest_Plate16",
     UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark",
 }
 

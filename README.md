@@ -49,6 +49,7 @@ marking keys again under Keybindings > AddOns > Bulwark.
 | `/bwk utilities tracker [reset]` | show or hide the enchant mats tracker; `reset` moves it back under the minimap |
 | `/bwk utilities bank` | show the bank panel again while your bank is open |
 | `/bwk utilities prepare` | open the Prepare page |
+| `/bwk utilities boss [test]` | which boss Bulwark sees and the gear set for it; `test` shows the tile anywhere |
 
 ## Alerts
 
@@ -287,6 +288,13 @@ these values, so the pages keep the last ones).
   the list, an Audit tile says so; click it to hide it for that run (switch: Audit > Gear).
   **With CourierForever installed** (optional, never required) it also counts your mailbox and your other characters, and
   **Order** asks them to send what you're missing.
+- **Boss gear:** some raid bosses hit the tank mostly with one magic school. Stand in front of one and an Audit tile offers your
+  resistance set of that school; one click puts it on, and after the kill the tile changes you back. The page lists every boss of
+  The Barrow Deeps, Hyjal Summit and Onyxia's Lair with its school and how much of the damage tanks take comes from it (measured
+  from public [Warcraft Logs](https://www.warcraftlogs.com) kills), plus some dungeon bosses. Ten raid bosses with about 40% or
+  more are suggested from the start; pick another set or "No change" for any of them. No boss needs a resistance set: it's your
+  call. Target the boss and Marking learns its name; with Marking off, or from its nameplate alone, Bulwark goes by its looks and
+  by who is dead already. Gear can't change in combat, so the tile is gone during fights (switch: Audit > Gear).
 - **Enchant list:** the enchants you ticked and the mats they still need, have/need counted over bags and bank.
   An enchant drops off once it's on the item. For a quest reward such as an arcanum, the list shows what the quest
   takes instead. Things nobody can sell are marked "can't be bought" (hover for where to get them) and never go to

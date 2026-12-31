@@ -81,6 +81,8 @@ Areas\Utilities\Enchants.lua
 Areas\Utilities\GearAudit.lua
 Areas\Utilities\GearBank.lua
 Areas\Utilities\GearAdvice.lua
+Areas\Utilities\Data\BossSchools.lua
+Areas\Utilities\BossGear.lua
 Areas\Utilities\Data\Consumables.lua
 Areas\Utilities\Prepare.lua
 Areas\Utilities\AuctionHouse.lua
@@ -89,6 +91,7 @@ Areas\Utilities\MobTooltip.lua
 Areas\Utilities\Area.lua
 Areas\Utilities\GearPage.lua
 Areas\Utilities\PreparePage.lua
+Areas\Utilities\BossGearPage.lua
 Areas\Utilities\MatsTracker.lua
 Areas\Utilities\GearBankPanel.lua
 

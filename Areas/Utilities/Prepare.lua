@@ -8,7 +8,7 @@ local L, Gear, Bank = NS.L, NS.GearAudit, NS.GearBank
 -- With CourierForever (optional) it also knows the mailbox and the other characters.
 local Prepare = NS:RegisterModule("Prepare", "utilities")
 
--- Open raids [ref: Blizzard news 24320506], map IDs [data: Forever Map table]. school: the resistance set suggested there.
+-- Open raids [ref: Blizzard news 24320506], map IDs [data: Forever Map table]. school: the protection potion suggested there.
 Prepare.PLACES = {
     { key = "barrow", instance = 3052 },
     { key = "hyjal", instance = 2981 },
@@ -220,19 +220,9 @@ local SUGGEST = {
               dungeon = { { HEALTH, 5 }, { "food", 5 } } },
 }
 
--- The resistance set of a school: the one marked so on the Gear page.
-local function ResistanceSet(school)
-    for _, set in ipairs(Gear.Sets()) do
-        local c = NS.char.gear.sets[set.key]
-        if not set.current and not Bank:IsIgnored(set.key) and type(c) == "table" and c.purpose == "resistance"
-            and (c.school or "fire") == school then return set.key end
-    end
-end
-
 local function Suggested(key)
     local place, list, level = placeByKey[key], {}, PlayerLevel()
-    local set = place.school and ResistanceSet(place.school)
-    if set then list[1] = { set = set } end
+    for _, set in ipairs(NS.BossGear:SetsFor(key)) do list[#list + 1] = { set = set } end      -- its bosses' gear sets
     local function Add(what, n)
         if type(what) == "string" then list[#list + 1] = { any = what, n = n } return end
         for _, id in ipairs(what) do

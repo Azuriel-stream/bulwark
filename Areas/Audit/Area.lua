@@ -37,6 +37,7 @@ NS.DefaultConfig.audit = {
     checkDurability = true,     -- tile: an equipped item at or below durabilityWarn %
     durabilityWarn = 25,
     checkPrepare = true,        -- tile: in the raid / dungeon you prepared for, something on that list didn't come along
+    checkBossSet = true,        -- tile: put on the gear set for the boss in front of you, and change back after it
     gratitude = true,           -- whisper the caster when a requested buff arrives
     raceVoice = true,           -- requests and thank-yous in the player's race voice (Voices.lua); off = Neutral
     manaBreak = true,           -- mana break prompts, 5-man groups only (ManaBreak.lua)
@@ -230,6 +231,7 @@ local GEAR_CHECKS = {
     { key = "checkShield", text = "AUDIT_OPT_SHIELD" },
     { key = "checkDurability", text = "AUDIT_OPT_DURABILITY" },
     { key = "checkPrepare", text = "AUDIT_OPT_PREPARE" },
+    { key = "checkBossSet", text = "AUDIT_OPT_BOSS_SET" },
 }
 
 NS:AddPage(area.key, {

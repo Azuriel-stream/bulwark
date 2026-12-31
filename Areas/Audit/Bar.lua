@@ -33,7 +33,9 @@ local editMode = false        -- Blizzard's HUD Edit Mode is open (UI/EditMode.l
 
 -- Should a tile be visible? Only when something needs attention: a prompt (stance/healthstone), a missing buff
 -- (expiresAt == nil), or a buff inside its warning window. Up-and-fine buffs (expiresAt 0 = no expiry) hide.
+-- outOfCombat: nothing you could do about it in a fight, so it fades for that long.
 local function NeedsAttention(item, now)
+    if item.outOfCombat and InCombatLockdown() then return false end
     if item.alwaysShow or item.expiresAt == nil then return true end
     return item.expiresAt > 0 and (item.expiresAt - (now or GetTime())) <= (item.warn or 0)
 end
@@ -127,8 +129,8 @@ local function TileDefs(class)
     end
     defs[#defs + 1] = { tileKey = "HEALTHSTONE", kind = "plain", icon = D.ICONS.HEALTHSTONE }
     -- Tank gear warnings (Scanner step 5)
-    for _, key in ipairs({ "DEFENSE_SKILL", "NO_SHIELD", "DURABILITY", "PREPARE" }) do
-        defs[#defs + 1] = { tileKey = "GEAR:" .. key, kind = "plain", icon = D.ICONS[key] }
+    for _, key in ipairs({ "DEFENSE_SKILL", "NO_SHIELD", "DURABILITY", "PREPARE", "BOSS_SET" }) do
+        defs[#defs + 1] = { tileKey = "GEAR:" .. key, key = key, kind = "plain", icon = D.ICONS[key] }
     end
     return defs
 end
@@ -172,7 +174,7 @@ local HINTS = { spell = "HINT_CAST", item = "HINT_USE_SCROLL", request = "HINT_R
 -- Our tooltip (visible tiles only: hidden tiles have their mouse disabled)
 local function ShowTooltip(tile)
     local item = tile.item
-    if not item then return end
+    if not item or tile:GetAlpha() == 0 then return end
     GameTooltip:SetOwner(tile, "ANCHOR_RIGHT")
     GameTooltip:SetText(item.label or "?", 1, 1, 1)
     if item.detail then
@@ -350,6 +352,7 @@ end
 
 local function SetupTile(tile, item)
     tile.item = item
+    if tile.def.key == "BOSS_SET" then tile.art:SetTexture(item.icon or tile.def.icon) end      -- the gear set's own icon
     Bar.ShowSlot(tile, not item.weaker)
     local action = item.action or {}
     local secure = action.type == "spell" or action.type == "item"

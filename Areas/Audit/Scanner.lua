@@ -324,6 +324,7 @@ end
 --   tanking (Defensive Stance / Righteous Fury) without a shield,
 --   an equipped item at or below c.durabilityWarn % durability,
 --   in the raid or dungeon you prepared for without everything on that list (Utilities > Prepare). Click hides it.
+--   a boss in front of you that has a gear set (Utilities > Boss gear), or time to change back after it. Click = put it on.
 function Scanner.GearWarnings(c, solo, byId)
     local out = {}
     local level = Utils.SafeNumber(UnitLevel("player"))
@@ -365,6 +366,14 @@ function Scanner.GearWarnings(c, solo, byId)
         local tile = GearTile("PREPARE", missing)
         tile.hint = "HINT_PREPARE"
         tile.action = { type = "run", run = function() NS.Prepare:Dismiss() end }
+        out[#out + 1] = tile
+    end
+    local boss = c.checkBossSet and NS.BossGear:Reminder()
+    if boss then
+        local tile = GearTile("BOSS_SET", boss.detail)
+        tile.label = string.format(L[boss.kind == "back" and "GEAR_BOSS_BACK" or "GEAR_BOSS_SET"], boss.set.name)
+        tile.icon, tile.hint, tile.outOfCombat = boss.icon, "HINT_BOSS_SET", true
+        tile.action = { type = "run", run = function() NS.BossGear:Click(boss) end }
         out[#out + 1] = tile
     end
     return out
