@@ -133,16 +133,18 @@ local TYPE_NAMES = { B = "Beast", D = "Dragonkin", M = "Demon", E = "Elemental",
                      H = "Humanoid", C = "Critter", X = "Mechanical", N = "Not specified", T = "Totem" }
 local POWER_CODES = { RAGE = "R", MANA = "M" }
 
--- variants: { "type;power;minLevel;maxLevel;immune;flags;name", ... } (flags: B = encounter boss). Keeps the
+-- variants: { "type;power;minLevel;maxLevel;immune;flags;name", ... } (flags: B = encounter boss, L = a body learned in play,
+-- MobDB:NoteBody; its type is ? when the data doesn't know the mob). Keeps the
 -- variants with the plate's power type (any, if unknown) and, when some match, its level. Returns nil when nothing
 -- matches, else { ctype = creature type all of them share (nil if they disagree), immune = union of their
--- immunities, names = { unique names }, boss = all of them are encounter bosses }. Disagreement leaves the type
+-- immunities, names = { unique names }, boss = all of them are encounter bosses, learned = all of them were learned in play:
+-- others nobody has met yet can have that body too }. Disagreement leaves the type
 -- unknown, so a wrong guess never picks an illegal CC.
 local function ParseVariant(v)
-    local t, p, lo, hi, immune, flags, name = v:match("^(%u);(.);(%d+);(%d+);(%u*);(%u*);(.*)$")
+    local t, p, lo, hi, immune, flags, name = v:match("^([%u?]);(.);(%d+);(%d+);(%u*);(%u*);(.*)$")
     if not t then return nil end
     return { t = t, p = p, lo = tonumber(lo), hi = tonumber(hi), immune = immune, name = name,
-             boss = flags:find("B", 1, true) ~= nil }
+             boss = flags:find("B", 1, true) ~= nil, learned = flags:find("L", 1, true) ~= nil }
 end
 
 Rules.ParseVariant = ParseVariant   -- Learn.lua: find a damage-meter name in the data
@@ -185,16 +187,17 @@ end
 function Rules.IdentifyFromData(variants, powerToken, level)
     local rows = MatchVariants(variants, powerToken, level, level)
     if #rows == 0 then return nil end
-    local t, immune, seenLetter, boss = rows[1].t, "", {}, true
+    local t, immune, seenLetter, boss, learned = rows[1].t, "", {}, true, true
     for _, row in ipairs(rows) do
         if row.t ~= t then t = nil end
         if not row.boss then boss = false end
+        if not row.learned then learned = false end
         for i = 1, #row.immune do
             local c = row.immune:sub(i, i)
             if not seenLetter[c] then seenLetter[c] = true; immune = immune .. c end
         end
     end
-    return { ctype = t and TYPE_NAMES[t], immune = immune, names = UniqueNames(rows), boss = boss }
+    return { ctype = t and TYPE_NAMES[t], immune = immune, names = UniqueNames(rows), boss = boss, learned = learned }
 end
 
 -- Options > Character Models: with Standard Definition the game reports the classic file of a playable-race body, NPCs

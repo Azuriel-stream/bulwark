@@ -70,9 +70,9 @@ function Plates.Identify(rec)
     local id = variants and Rules.IdentifyFromData(variants, rec.power, rec.level)
     if id then
         rec.immune = id.immune
-        if #id.names == 1 then rec.dataName = id.names[1] end
+        if #id.names == 1 and not id.learned then rec.dataName = id.names[1] end
         if not rec.ctype and id.ctype then rec.ctype, rec.ctypeSource = id.ctype, "data" end
-        if id.boss and rec.tier ~= "boss" then rec.tier, rec.tierSource = "boss", "data" end
+        if id.boss and not id.learned and rec.tier ~= "boss" then rec.tier, rec.tierSource = "boss", "data" end
     end
     local facts = rec.learnedName and Plates.FactsByName(Plates.instanceID, rec.learnedName, rec.model)
     if facts then
@@ -147,6 +147,7 @@ local function ApplyModel(token, rec, fileID)
     if rec.model == fileID then return end
     rec.model = fileID
     Plates.Identify(rec)
+    if MK.MobDB and MK.db then MK.MobDB:NoteBody(rec) end     -- its name can be known before its body has loaded
     Changed()
 end
 

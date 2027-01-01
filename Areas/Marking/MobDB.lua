@@ -3,7 +3,7 @@ local MK = NS.Marking
 
 -- The mob database: per dungeon, one entry per mob name, learned as you go (Learn.lua).
 -- entry = { choice = "FIRST" | "LAST" | "CC" | "IGNORE", or nil = auto (the rules decide each time, so better rules reach old
--- entries), levels = { lo, hi } seen }. One choice per mob (user, 2026-12-27): it was a priority 1-9, a type, an icon and a class.
+-- entries), levels = { lo, hi } seen, bodies = bodies the data lacks (NoteBody) }. One choice per mob (user, 2026-12-27): it was a priority 1-9, a type, an icon and a class.
 local MobDB = MK:RegisterModule("MobDB")
 local L, Rules = MK.L, MK.Rules
 
@@ -98,6 +98,10 @@ function MobDB.MoveToInstance(to, instanceID, area)
             if kept then
                 kept.choice = kept.choice or entry.choice
                 for _, level in ipairs(entry.levels or {}) do MobDB.NoteLevel(kept, level) end
+                if entry.bodies then
+                    kept.bodies = kept.bodies or {}
+                    for model, power in pairs(entry.bodies) do kept.bodies[model] = kept.bodies[model] or power end
+                end
             else
                 target.names[name] = entry
             end
@@ -175,8 +179,93 @@ function MobDB:AdoptName(name, level)
     return entry
 end
 
+-- =========================================================================
+-- Bodies learned in play. The data lacks the body of some mobs (the client's creature cache never had Ravasaur Juvenile), so
+-- their plates stay unknown until each one is targeted. Once a mob's name and body are both known, its entry keeps the body:
+-- entry.bodies = { [model] = "R" | "M" (power) }, and it joins Data/InstanceMobs.lua in memory as a row with flag L, so plates
+-- like it are recognised from then on. Only what the data doesn't have; never enough alone to be sure of a name.
+-- =========================================================================
+local BODY_POWER = { RAGE = "R", MANA = "M" }
+
+-- The shipped row of a name: with this body, power and level, or (no model) any.
+local function DataRow(instanceID, name, model, power, level)
+    for m, variants in pairs(MK.InstanceMobs[instanceID] or {}) do
+        if not model or m == model then
+            for _, v in ipairs(variants) do
+                local row = Rules.ParseVariant(v)
+                if row and not row.learned and row.name == name
+                    and (not model or (row.p == power and row.lo <= level and row.hi >= level)) then return row end
+            end
+        end
+    end
+    return nil
+end
+
+local function DropBodies(instanceID, name, model)
+    for m, variants in pairs(MK.InstanceMobs[instanceID] or {}) do
+        if not model or m == model then
+            for i = #variants, 1, -1 do
+                local row = Rules.ParseVariant(variants[i])
+                if row and row.learned and row.name == name then table.remove(variants, i) end
+            end
+            if #variants == 0 then MK.InstanceMobs[instanceID][m] = nil end
+        end
+    end
+end
+
+-- Levels: one more either way than seen, as for the logged mobs in the data. Raids and dungeons without body data: only saved.
+local function UseBody(instanceID, name, entry, model)
+    local mobs, lv = MK.InstanceMobs[instanceID], entry.levels
+    if not mobs or not lv then return end
+    DropBodies(instanceID, name, model)
+    local like, facts = DataRow(instanceID, name), MK.Plates.FactsByName(instanceID, name)
+    mobs[model] = mobs[model] or {}
+    table.insert(mobs[model], string.format("%s;%s;%d;%d;%s;%s;%s", like and like.t or "?", entry.bodies[model],
+        math.max(1, lv[1] - 1), lv[2] + 1, like and like.immune or "", (facts and facts.boss) and "BL" or "L", name))
+end
+
+-- rec: a plate whose name or body just became known.
+function MobDB:NoteBody(rec)
+    local id, power = MK.Plates.instanceID, BODY_POWER[rec.power or ""]
+    if not (rec.model and power and rec.learnedName and rec.learnedCalm) or rec.learnedUnsure or not id
+        or not MK.Plates.inInstance or type(rec.level) ~= "number" or rec.level <= 0 then return end
+    local zone = MK.db.mobs[MK.Plates.zone]
+    local entry = zone and zone.names[rec.learnedName]
+    if not entry or not entry.levels or DataRow(id, rec.learnedName, rec.model, power, rec.level) then return end
+    local new = not (entry.bodies and entry.bodies[rec.model])
+    entry.bodies = entry.bodies or {}
+    entry.bodies[rec.model] = power
+    UseBody(id, rec.learnedName, entry, rec.model)
+    if new then MK:Debug("learn: body %d is %s", rec.model, rec.learnedName) end
+    MK.Packs.Forget()
+    for _, other in pairs(MK.Plates.records) do
+        if other.model == rec.model then MK.Plates.Identify(other) end
+    end
+    MK.Plates.Changed()
+end
+
+local function UseSavedBodies()
+    for zone, data in pairs(MK.db.mobs) do
+        local id = ZoneInstance(zone, data)
+        for name, entry in pairs(id and data.names or {}) do
+            for model, power in pairs(entry.bodies or {}) do
+                -- A newer version's data may have it by now.
+                local lv = entry.levels
+                if lv and DataRow(id, name, model, power, lv[1]) and DataRow(id, name, model, power, lv[2]) then
+                    entry.bodies[model] = nil
+                else
+                    UseBody(id, name, entry, model)
+                end
+            end
+            if entry.bodies and not next(entry.bodies) then entry.bodies = nil end
+        end
+    end
+end
+
 local function OnLearned(rec)
-    if rec and rec.learnedName and not rec.learnedUnsure then MobDB:AdoptName(rec.learnedName, rec.level) end
+    if not rec or not rec.learnedName or rec.learnedUnsure then return end
+    MobDB:AdoptName(rec.learnedName, rec.level)
+    MobDB:NoteBody(rec)
 end
 
 -- One time (2026-12-26): names learned from a whisper the client slurred (Learn.Sober; new ones aren't saved any more).
@@ -294,6 +383,7 @@ function MobDB:OnInitialize()
     if #summons > 0 then
         C_Timer.After(6, function() MK:Print(L["SUMMONS_DROPPED"], #summons, table.concat(summons, ", ")) end)
     end
+    UseSavedBodies()
     MK:On("MOB_LEARNED", OnLearned)
 end
 
@@ -310,6 +400,8 @@ function MobDB:Delete(zone, name)
     local data = MK.db.mobs[zone]
     if not data then return end
     data.names[name] = nil
+    local id = ZoneInstance(zone, data)
+    if id then DropBodies(id, name); MK.Packs.Forget() end
     Changed()
 end
 

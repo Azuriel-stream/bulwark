@@ -56,6 +56,7 @@ local function Candidates(rec, instanceID)
         if row.t ~= "C" then
             local mob = zone.byName[row.name]
             local fit = (not mob or mob.elite == elite) and 1 or WRONG_RANK
+            if row.learned then fit = 1 end      -- its rank in the data is a guess (tools/gen-instance-packs.ps1)
             if not list[row.name] then count = count + 1 end
             if not list[row.name] or list[row.name].fit < fit then list[row.name] = { fit = fit, row = row } end
         end
@@ -86,6 +87,7 @@ local function Summary(rec, instanceID, list, p)
     local roles, types, best = {}, {}, nil
     local guess = { danger = 0, health = 0 }
     local kickproof, known = 0, 0
+    local listed = false       -- does the data know this body? If it was only learned in play, others can have it too: no name
     for name, prob in pairs(p) do
         local row = list[name].row
         if row and row.boss then
@@ -95,6 +97,7 @@ local function Summary(rec, instanceID, list, p)
             roles[role] = (roles[role] or 0) + prob
             if A.Unkickable(name, instanceID, role == "CASTER" or role == "HEALER") then kickproof = kickproof + prob end
         end
+        if row and not row.learned then listed = true end
         if row then types[row.t] = (types[row.t] or 0) + prob end
         local danger, sure = A.DangerOf(name, instanceID)
         guess.danger = guess.danger + prob * danger
@@ -110,7 +113,7 @@ local function Summary(rec, instanceID, list, p)
     end
     guess.unkickable = kickproof >= Packs.SURE
     guess.known = known >= Packs.SURE
-    if p[best] >= Packs.SURE and not (list[best].row and list[best].row.boss) then
+    if listed and p[best] >= Packs.SURE and not (list[best].row and list[best].row.boss) then
         guess.name, guess.sure = best, p[best]
         guess.immune = list[best].row and list[best].row.immune or nil
     end
@@ -166,7 +169,7 @@ function Packs.CCShares(instanceID)
     for _, variants in pairs(MK.InstanceMobs and MK.InstanceMobs[instanceID] or {}) do
         for _, v in ipairs(variants) do
             local row = Rules.ParseVariant(v)
-            if row and row.t ~= "C" then mobs[row.name] = row end
+            if row and row.t ~= "C" and row.t ~= "?" then mobs[row.name] = row end
         end
     end
     for name, row in pairs(mobs) do
@@ -198,6 +201,7 @@ end
 -- Sets rec.guess on every plate in view (nil where there's nothing to say). Plates change in bursts, so nothing is computed
 -- again while the same kinds of mobs are in view: two mobs that look alike get the same guess.
 local lastKey, lastGuess
+function Packs.Forget() lastKey = nil end      -- the data changed (MobDB:NoteBody)
 local function Look(rec)
     return table.concat({ tostring(rec.model), tostring(rec.power), tostring(rec.level), tostring(rec.unitTier),
         KnownName(rec) or "" }, ";")

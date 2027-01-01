@@ -57,7 +57,7 @@ NS.BossSchools = {
         { id = 479, instance = 329, name = "Baroness Anastari", school = "shadow", share = 100 },
         { id = 481, instance = 329, name = "Maleki the Pallid", school = "shadow", share = 88 },
         { id = 484, instance = 329, name = "Baron Rivendare", school = "shadow", share = 65 },
-        { id = 3499, instance = 3001, name = "Ravasaur Hunters", names = { "Ravasaur Hunter" }, school = "fire", share = 67 },
+        { id = 3499, instance = 3001, name = "Ravasaur Hunters", names = { "Tor'Rel", "Izha'Rel" }, school = "fire", share = 67 },
         { id = 3597, instance = 3001, name = "Snowtalon", school = "frost", share = 72 },
         { id = 3505, instance = 3001, name = "Bolt", school = "nature", share = 67 },
     },

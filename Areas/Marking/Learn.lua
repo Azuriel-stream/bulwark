@@ -193,11 +193,14 @@ local function CanAsk()
 end
 
 -- Whispers ourselves code ("%t" or "%f"), which the client turns into the name of the unit it stands for: rec.
+-- calm: nobody was fighting when it was asked. Some mobs turn into another one in a fight (Scholomance Occultist, Dark Shade),
+-- so only a calm name says whose body it is (MobDB:NoteBody).
 local function Ask(rec, code)
     local me = MK.Team.FullName("player")
     if not me then return end
     seq = seq + 1
-    pending[seq] = { rec = rec, epoch = markEpoch, at = GetTime(), focus = code == "%f" }
+    pending[seq] = { rec = rec, epoch = markEpoch, at = GetTime(), focus = code == "%f",
+        calm = not InCombatLockdown() and not Utils.Flag(UnitAffectingCombat, rec.token) }
     lastSend = GetTime()
     local ok, err = pcall(C_ChatInfo.SendChatMessage, TAG .. seq .. "~" .. code, "WHISPER", nil, me)
     if not ok then
@@ -247,6 +250,7 @@ local function OnEcho(text)
     if not name then return end
     local heard, sure = name, nil
     name, sure = Learn.Sober(heard, MK.Plates.instanceID, MK:GetZoneMobs(MK.Plates.zone).names)
+    rec.learnedCalm = entry.calm or (rec.learnedCalm and rec.learnedName == name) or nil
     rec.learnedName = name
     -- "%t" also tells the mark (none = not marked). Whether "%f" does isn't known: only a mark it shows counts, and the mob
     -- is asked about again once you target it.

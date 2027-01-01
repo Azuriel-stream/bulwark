@@ -147,12 +147,15 @@ themselves, so marking always happens on a key press (bind the keys under Keybin
   the CC mark off in the HUD.
 - **How Bulwark knows which mob is which:** inside dungeons the game hides mob names from addons, so Bulwark works in two steps.
   1. **Before you target a mob: an estimate.** Bulwark sees the mob's body, level, elite or not, and mana or rage. In dungeons
-     and raids it has data for (classic ones, Ruins of Lordaeron, Blackmaw Hold), that is often enough: only one mob there looks
+     and raids it has data for (classic ones, Ruins of Lordaeron, Blackmaw Hold, The Shaper's Terrace), that is often enough: only one mob there looks
      like that. If several do, the mobs around it help to tell them apart. Bulwark acts on such a guess only when it's at least
      90 % sure; otherwise it goes by mana (caster) or rage (melee), elite or not.
   2. **Once you target it: its real name.** The game then fills in the name for Bulwark (a hidden whisper to yourself with `%t`).
      That's exact and always beats the estimate. It decides whether the mob is a boss (killed after his adds, never crowd-controlled),
      a healer, how dangerous it is, its creature type and what it's immune to. It also helps to recognise the mobs around it.
+     If the data lacks that mob's body, Bulwark remembers it: from then on, others that look like it are judged by what that
+     mob does, without being targeted (never by name, since something else could look the same). Target such a mob before the
+     pull: in a fight Bulwark doesn't note the body.
 
   **For the best marks, Tab through a pack before you mark it**, or sweep over it with the pick key (Marking > Keys), which keeps
   your target. Some mobs can't be told apart any other way: the Scarlets in Stratholme all share one look, healers included. In

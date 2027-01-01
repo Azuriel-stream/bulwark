@@ -110,6 +110,9 @@ return function(_, t)
     t.eq(Prio(MK, "nameplate3"), MK.Rules.BOSS_PRIO, "the boss himself")
     local unsure = { learnedName = "Vectush", learnedUnsure = true, unitTier = "elite", power = "MANA", level = 60, model = 125947 }
     MK.Plates.Identify(unsure)
+    t.eq(unsure.tier, "elite", "two others were learned with this body (MobDB:NoteBody): it's no proof of Vectus any more")
+    MK.InstanceMobs[SCHOLO][125947] = { "U;M;60;60;;B;Vectus" }
+    MK.Plates.Identify(unsure)
     t.eq(unsure.tier, "boss", "a name heard while drunk decides nothing")
     t.eq(#sim.errors, 0, "no Lua errors")
 
