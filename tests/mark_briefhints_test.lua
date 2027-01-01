@@ -103,6 +103,36 @@ return function(_, t)
     for _, item in ipairs(casts) do if item.spell.id == 1302497 then disease = item.prio end end
     t.eq(disease, "dispel", "Corpse Explosion's disease is still one to remove")
 
+    -- Blackmaw Hold, second run (2027-01-01): Withermaw's fear, and one cast under 19 names.
+    sim.spells[1242884], sim.spells[1244981], sim.spells[29626] = "Intimidating Roar", "Lightning Bolt", "Shadowbolt"
+    t.contains(brief("Withermaw"), "Intimidating Roar %(Withermaw%): Fears everyone for up to 8 s", "Withermaw note")
+    for name, cast in pairs({ ["Clawbert"] = "Lightning Bolt", ["Impaan the Imprisoner"] = "Shadowbolt" }) do
+        local one = { { name = name, count = 1, spells = B.MobSpells(B.FindEntry(name, BMH), function(id) return hints[BMH][name][id] end) } }
+        B.Assign(one, { { short = "Tankard", tank = true, kit = B.KitFor("WARRIOR", 60, { known = function(ids) return ids[1] == 72 end, shield = true }) } })
+        local out = B.BuildLines(one)
+        t.eq(out[1], "[Bulwark] Interrupt: " .. name .. ": " .. cast .. " -> Tankard (Shield Bash)", name .. ": someone is assigned")
+        t.eq(#out, 1, name .. ": one line, no list of names")
+    end
+    t.eq(A.SameCast(1243071), 29626, "Impossible Shadowbolt = Shadowbolt, a name never listed before")
+    t.eq(A.SameCast(1244981), 1244981, "other spells stay")
+    local bolts, mine = 0, MK.MobAbilities[BMH]["Impaan the Imprisoner"]
+    for _, s in ipairs(A.Spells(mine)) do if s.id == 29626 then bolts = bolts + 1; t.ok(s.kicked and s.damage > 0, "kickable, with its damage") end end
+    t.eq(bolts, 1, "listed once")
+    for _, s in ipairs(A.Spells(mine)) do t.eq(A.SameCast(s.id), s.id, "no variant left in the data") end
+
+    -- Learned in play under its many names: one record; older saved ones are joined when read, the saved data stays.
+    MK.db.learnedSpells = { [BMH] = { name = "Blackmaw Hold", mobs = { ["Impaan the Imprisoner"] = {
+        [1243070] = { n = 1, how = "kick", at = 5 }, [1243090] = { n = 2, how = "hit", at = 9 } } } } }
+    local seen = B.FindEntry("Impaan the Imprisoner", BMH).seen
+    t.ok(seen[29626] and seen[29626].n == 3 and seen[29626].how == "kick" and seen[29626].at == 9, "older records joined")
+    t.eq(seen[1243070], nil, "not under the old ID")
+    t.eq(MK.db.learnedSpells[BMH].mobs["Impaan the Imprisoner"][1243090].n, 2, "saved data unchanged by reading")
+    t.eq(#B.FindEntry("Impaan the Imprisoner", BMH), #mine, "no extra casts from learned names")
+    t.eq(B.Attribute(1243081, { ["Impaan the Imprisoner"] = {}, ["Withermaw"] = {} }, BMH), "Impaan the Imprisoner", "a kick under any name is his")
+    t.eq(B.RecordSeen(BMH, "Blackmaw Hold", "Impaan the Imprisoner", 1243071, "kick"), true, "first record under the shared ID")
+    t.eq(B.RecordSeen(BMH, "Blackmaw Hold", "Impaan the Imprisoner", 1243072, "kick"), false, "another name isn't new")
+    MK.db.learnedSpells = {}
+
     -- Stratholme (recorded combat log): boss notes; player attacks the meter credited to a boss that takes over players
     -- (Rend, Cleave, Deep Wound, Seal of Righteousness) and the Riflemen's Shoot are not the bosses' casts.
     local STRAT = 329

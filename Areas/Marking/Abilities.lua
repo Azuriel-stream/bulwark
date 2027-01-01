@@ -46,6 +46,11 @@ function Abilities.ParseSpell(s)
     }
 end
 
+-- One cast the game gives many names, each with its own ID (Impaan's Impish, Improper, ... Shadowbolt): the ID it counts as.
+function Abilities.SameCast(id)
+    return MK.SameCast and MK.SameCast[id] or id
+end
+
 -- A cast that can be stopped: it has a cast time, is channelled, or players were seen interrupting it.
 function Abilities.Interruptible(spell)
     return spell.cast > 0 or spell.channel or spell.kicked == true

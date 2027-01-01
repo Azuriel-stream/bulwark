@@ -47,6 +47,7 @@ return function(_, t)
     near(2999, "Skeletal Mage", 18266, 50, 90)            -- Curse of Agony: 15 a tick, 5 ticks (was 497)
     near(2999, "Rath'mael", 13376, 100, 100)              -- Fire Shield: flat 1 + 1.2 per level = 25, around him x4 (was 2)
     near(2999, "Viktor the Vile", 3358, 45, 45)           -- Leech Poison: flat 15 a tick
+    near(2974, "Clawbert", 1244981, 1900, 2100)           -- Lightning Bolt: 35 % of the target's health (was 0)
     near(2974, "Unbound Spirit", 1248008, 2400, 2900)     -- Fire Nova, new in Forever: 663 a hit, around it x4 (was 40)
     near(STRAT, "Crimson Battle Mage", 15253, 2800, 3400) -- Arcane Explosion: 789 a hit, around him x4
     near(229, "Rage Talon Fire Tongue", 16635, 2700, 3300) -- Fire Nova: hit 5 players a cast (Upper Blackrock Spire log)

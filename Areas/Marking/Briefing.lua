@@ -603,6 +603,7 @@ end
 -- Returns "control", "summon" or nil.
 function Briefing.Doubtful(instanceID, mob, spellID, how)
     if how == "kick" then return nil end
+    spellID = Abilities.SameCast(spellID)
     local entry, _, foundIn = Abilities.Find(mob, instanceID)
     if not entry or foundIn ~= instanceID then return nil end
     local control, summons
@@ -627,9 +628,12 @@ function Briefing.FindEntry(name, instanceID)
     local learned
     -- Doubtful ones recorded by earlier versions stay in the saved data but don't count.
     for id, rec in pairs(Briefing.LearnedMobs(instanceID)[key] or {}) do
+        id = Abilities.SameCast(id)   -- recorded under one of its names by earlier versions
         if not Briefing.Doubtful(instanceID, key, id, rec.how) then
             learned = learned or {}
-            learned[id] = rec
+            local old = learned[id]
+            learned[id] = old and { n = (old.n or 0) + (rec.n or 0), at = math.max(old.at or 0, rec.at or 0),
+                                    how = (old.how == "kick" or rec.how == "kick") and "kick" or rec.how } or rec
         end
     end
     local hints = where and MK.BriefingHints and MK.BriefingHints[where] and MK.BriefingHints[where][key]
@@ -651,6 +655,7 @@ end
 
 -- Records one sighting. A kick upgrades a hit (it proves the spell can be interrupted). Returns true if new.
 function Briefing.RecordSeen(instanceID, instanceName, mob, spellID, how)
+    spellID = Abilities.SameCast(spellID)
     local store = Store()
     local inst = store[instanceID] or { mobs = {} }
     store[instanceID] = inst
@@ -671,6 +676,7 @@ end
 -- type in the pull (creature unit class other than warrior/rogue, or the data's class). nil when it can't be pinned.
 -- pull = { [name] = { caster = bool } }
 function Briefing.Attribute(spellID, pull, instanceID)
+    spellID = Abilities.SameCast(spellID)
     local knows, casters = {}, {}
     for name, info in pairs(pull) do
         local entry = Briefing.FindEntry(name, instanceID)
@@ -744,6 +750,7 @@ function Briefing.ReadMeter()
         end
     end
     local function Known(mob, id)
+        id = Abilities.SameCast(id)
         for _, spell in ipairs(Abilities.Spells((Abilities.Find(mob, instanceID)))) do if spell.id == id then return true end end
         return false
     end
